@@ -99,7 +99,7 @@ public sealed partial class AlphaRepository
     {
         var tenders = context.Set<CheckoutTender>().AsNoTracking().GroupBy(t => t.CheckoutDraftId).Select(g => new
         {
-            DraftId = g.Key, Cash = g.Max(t => t.Method == CashTenderMethod ? 1 : 0), Card = g.Max(t => t.Method == CardTenderMethod ? 1 : 0)
+            DraftId = (Guid?)g.Key, Cash = g.Max(t => t.Method == CashTenderMethod ? 1 : 0), Card = g.Max(t => t.Method == CardTenderMethod ? 1 : 0)
         });
         var units = context.Set<CheckoutDraftLine>().AsNoTracking().GroupBy(l => l.CheckoutDraftId).Select(g => new { DraftId = g.Key, Units = g.Sum(l => (long)l.Quantity) });
         return from x in sales
@@ -109,7 +109,7 @@ public sealed partial class AlphaRepository
                from u in unitRows.DefaultIfEmpty()
                select new SaleFacts
                {
-                   Sale = x, Split = ((int?)t.Cash ?? 0) == 1 && ((int?)t.Card ?? 0) == 1 ? 1 : 0, Untendered = (Guid?)t.DraftId == null ? 1 : 0, Units = (long?)u.Units ?? 0L
+                   Sale = x, Split = ((int?)t.Cash ?? 0) == 1 && ((int?)t.Card ?? 0) == 1 ? 1 : 0, Untendered = t.DraftId == null ? 1 : 0, Units = (long?)u.Units ?? 0L
                };
     }
 

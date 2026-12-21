@@ -43,6 +43,19 @@ public static class DiscountDTO
     }
     [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
     [JsonNumberHandling(JsonNumberHandling.Strict)]
+    public sealed class TemplateLifecycleInput
+    {
+        [Range(1, long.MaxValue)] [JsonNumberHandling(JsonNumberHandling.Strict)] public long ExpectedRevision { get; set; }
+        [Required] [RegularExpression("^(draft|configured|archived)$")] public string State { get; set; } = "";
+    }
+    [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+    [JsonNumberHandling(JsonNumberHandling.Strict)]
+    public sealed class DiscountAssignmentInput
+    {
+        [Required] public Guid? OrganizationId { get; set; }
+    }
+    [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+    [JsonNumberHandling(JsonNumberHandling.Strict)]
     public sealed class PolicyInput
     {
         [Range(0, long.MaxValue)] [JsonNumberHandling(JsonNumberHandling.Strict)] public long ExpectedRevision { get; set; }
@@ -243,8 +256,13 @@ public static class DiscountDTO
     }
 
     public record Readiness(bool ConfigurationReady, bool Executable, string[] Blockers);
-    public record DiscountSummary(Guid Id, Guid OrganizationId, string Name, string Type, string Currency, string State, long Revision, bool Executable);
-    public record DiscountView(Guid Id, Guid OrganizationId, string State, long Revision, ConfigurationInput Configuration, Readiness Readiness, long GlobalExclusionRevision, DateTime CreatedAt, DateTime UpdatedAt);
+    // Organization-scoped views. State is the organization's effective lifecycle: draft, configured, active or archived.
+    public record DiscountSummary(Guid Id, Guid OrganizationId, string Name, string Type, string Currency, string State, long Revision, bool Executable, string DiscountState, string AssignmentState);
+    public record DiscountView(Guid Id, Guid OrganizationId, string State, long Revision, ConfigurationInput Configuration, Readiness Readiness, long GlobalExclusionRevision, DateTime CreatedAt, DateTime UpdatedAt, string DiscountState, string AssignmentState);
+    // Platform-level template views. OwnerOrganizationId is set only for discounts that predate templates.
+    public record PlatformDiscountSummary(Guid Id, string Name, string Type, string Currency, string State, long Revision, Guid? OwnerOrganizationId, int AssignedOrganizations, int ActiveOrganizations, DateTime CreatedAt, DateTime UpdatedAt);
+    public record PlatformDiscountView(Guid Id, string Name, string Description, string Type, string Currency, string State, long Revision, Guid? OwnerOrganizationId, ConfigurationInput Configuration, Readiness Readiness, Guid? CreatedBy, DateTime CreatedAt, DateTime UpdatedAt);
+    public record AssignmentView(Guid DiscountId, Guid OrganizationId, string OrganizationName, string AssignmentState, string DiscountState, string Currency, DateTime CreatedAt, DateTime UpdatedAt);
     public record VersionView(long Revision, string State, ConfigurationInput Configuration, Guid ActorId, DateTime CreatedAt);
     public record PolicyView(Guid OrganizationId, long Revision, Guid[] ProductIds);
     public record PolicyVersionView(long Revision, Guid[] ProductIds, Guid ActorId, DateTime CreatedAt);

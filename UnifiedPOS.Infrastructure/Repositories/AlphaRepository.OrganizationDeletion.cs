@@ -37,6 +37,9 @@ public sealed partial class AlphaRepository
         await context.Set<RegisterOnlineInterval>().Where(x => stores.Contains(x.StoreId)).ExecuteDeleteAsync(ct);
         await context.Set<CheckoutDraftDiscount>().Where(x => drafts.Contains(x.CheckoutDraftId)).ExecuteDeleteAsync(ct);
         await context.Set<DiscountApproval>().Where(x => x.OrganizationId == organizationId).ExecuteDeleteAsync(ct);
+        // Templates survive; the organization's own assignments and the discounts it owns (with every assignment to them) are purged.
+        var ownedDiscounts = context.Set<DiscountConfiguration>().Where(x => x.OrganizationId == organizationId).Select(x => x.Id);
+        await context.Set<DiscountOrganizationAssignment>().Where(x => x.OrganizationId == organizationId || ownedDiscounts.Contains(x.DiscountId)).ExecuteDeleteAsync(ct);
         await context.Set<DiscountConfiguration>().Where(x => x.OrganizationId == organizationId).ExecuteDeleteAsync(ct);
         await context.Set<StockMovement>().Where(x => x.OrganizationId == organizationId).ExecuteDeleteAsync(ct);
         await context.Set<CheckoutDraft>().Where(x => x.OrganizationId == organizationId).ExecuteDeleteAsync(ct);

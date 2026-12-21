@@ -1,3 +1,5 @@
+> **2026-12-21:** discounts are platform-level templates with explicit per-organization assignments (`inactive`/`active`). The template lifecycle is `draft`/`configured`/`archived`; `active`/`paused` below now describe an organization's assignment. See [ALPHA_API.md](ALPHA_API.md#platform-discount-templates-and-organization-assignments-2026-12-21).
+
 # Organization discount configuration — configuration only
 
 > **Superseded in part (2026-12-15).** There is now an `active` lifecycle state, and active discounts in the executable subset are applied at quote/save/complete. See "Discounts at checkout" in ALPHA_API.md. `configured` still never executes. The rest of this document still applies to configuration shape and validation.

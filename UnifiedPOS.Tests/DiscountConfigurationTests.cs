@@ -195,13 +195,14 @@ public partial class AlphaWorkflowTests
         await AssertDiscountStatus(409, () => service.SaveDiscountAsync(org, discount.Id, BasicDiscount(), 0, Key(), default));
         var configured = DiscountData<DiscountView>(await service.DiscountLifecycleAsync(org, discount.Id, new() { ExpectedRevision = 1, State = "configured" }, Key(), default));
         Assert.Equal("configured", configured.State); Assert.False(configured.Readiness.Executable);
-        await service.DiscountLifecycleAsync(org, discount.Id, new() { ExpectedRevision = 2, State = "paused" }, Key(), default);
-        var archived = DiscountData<DiscountView>(await service.DiscountLifecycleAsync(org, discount.Id, new() { ExpectedRevision = 3, State = "archived" }, Key(), default));
-        Assert.Equal(4, archived.Revision);
-        await AssertDiscountStatus(409, () => service.SaveDiscountAsync(org, discount.Id, BasicDiscount(), 4, Key(), default));
-        await AssertDiscountStatus(409, () => service.DiscountLifecycleAsync(org, discount.Id, new() { ExpectedRevision = 4, State = "draft" }, Key(), default));
-        Assert.Equal(4, (await f.Context.Set<DiscountConfigurationVersion>().Where(x => x.DiscountId == discount.Id).ToArrayAsync()).Length);
-        Assert.Equal(4, await f.Context.Set<AuditEvent>().CountAsync(x => x.OrganizationId == org && x.Action.StartsWith("Alpha.Discount")));
+        // Pausing is the organization's own deactivation, so it needs an active discount.
+        await AssertDiscountStatus(409, () => service.DiscountLifecycleAsync(org, discount.Id, new() { ExpectedRevision = 2, State = "paused" }, Key(), default));
+        var archived = DiscountData<DiscountView>(await service.DiscountLifecycleAsync(org, discount.Id, new() { ExpectedRevision = 2, State = "archived" }, Key(), default));
+        Assert.Equal(3, archived.Revision);
+        await AssertDiscountStatus(409, () => service.SaveDiscountAsync(org, discount.Id, BasicDiscount(), 3, Key(), default));
+        await AssertDiscountStatus(409, () => service.DiscountLifecycleAsync(org, discount.Id, new() { ExpectedRevision = 3, State = "draft" }, Key(), default));
+        Assert.Equal(3, (await f.Context.Set<DiscountConfigurationVersion>().Where(x => x.DiscountId == discount.Id).ToArrayAsync()).Length);
+        Assert.Equal(3, await f.Context.Set<AuditEvent>().CountAsync(x => x.OrganizationId == org && x.Action.StartsWith("Alpha.Discount")));
         f.Context.ChangeTracker.Clear();
         f.Context.Remove(await f.Context.Set<DiscountConfiguration>().SingleAsync(x => x.Id == discount.Id));
         await Assert.ThrowsAsync<InvalidOperationException>(() => f.Context.SaveChangesAsync());

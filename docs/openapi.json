@@ -2,7 +2,7 @@
   "openapi": "3.1.1",
   "info": {
     "title": "Unified POS API",
-    "description": "Alpha retail contracts are under /api/v1/alpha. Local completion records entered-price estimates, never processed gateway payments. PlatformAdmin can administer explicitly targeted organizations, stores, tenant accounts (roles 0-3) and catalog creation/review/eligible Pending deletion across organizations without impersonation. Owner/Admin can update their own organization and manage its stores, registers, Managers/Cashiers, assignments, products and reviews without a selected store. Tenant account escalation remains forbidden. ProductView.reviewStatus is independent of syncStatus. Existing tenant boundaries are preserved; cashier, inventory, financial and synchronization mutations remain prohibited for PlatformAdmin. Platform catalog review-queue GET requires organizationId. See docs/ALPHA_API.md for the role/action matrix, scopes, schemas and migration requirements. The current frontend supports alpha routes plus catalog review and password/session authentication. Other legacy routes remain for compatibility or uncertain consumers; publication here does not include them in the supported alpha flow. PIN login remains retired (410); offline sale replay remains disabled (503). See docs/ALPHA_ENDPOINT_INVENTORY.md for per-operation consumers and retention decisions. Discount configuration is PlatformAdmin-only under explicit organization routes. All 20 typed benefits and independent global product exclusions are configuration-only: draft/configured/paused/archived lifecycle never enables execution. Quotes, drafts, completion, payments and inventory are unchanged. See docs/ALPHA_DISCOUNTS.md for DTOs, defaults, revisions, blockers and preview mapping.",
+    "description": "Alpha retail contracts are under /api/v1/alpha. Local completion records entered-price estimates, never processed gateway payments. PlatformAdmin can administer explicitly targeted organizations, stores, tenant accounts (roles 0-3) and catalog creation/review/eligible Pending deletion across organizations without impersonation. Owner/Admin can update their own organization and manage its stores, registers, Managers/Cashiers, assignments, products and reviews without a selected store. Tenant account escalation remains forbidden. ProductView.reviewStatus is independent of syncStatus. Existing tenant boundaries are preserved; cashier, inventory, financial and synchronization mutations remain prohibited for PlatformAdmin. Platform catalog review-queue GET requires organizationId. See docs/ALPHA_API.md for the role/action matrix, scopes, schemas and migration requirements. The current frontend supports alpha routes plus catalog review and password/session authentication. Other legacy routes remain for compatibility or uncertain consumers; publication here does not include them in the supported alpha flow. PIN login remains retired (410); offline sale replay remains disabled (503). See docs/ALPHA_ENDPOINT_INVENTORY.md for per-operation consumers and retention decisions. Discounts are platform-level templates (draft/configured/archived) managed by PlatformAdmin under /platform/discounts and assigned explicitly to organizations, where each assignment is independently inactive or active. A discount applies at checkout only when assigned, active for the organization, configured and in the organization's currency. Organization-scoped discount writes are deprecated. Global product exclusions remain organization policy. Payments and inventory are unchanged. See docs/ALPHA_DISCOUNTS.md for DTOs, defaults, revisions, blockers and preview mapping.",
     "version": "1.0.0"
   },
   "servers": [
@@ -6192,7 +6192,7 @@
         "tags": [
           "Alpha"
         ],
-        "description": "Configuration directory (summary fields only). PlatformAdmin any organization; Owner/Admin own organization and the selected-store Manager read-only; Cashier 403. Standard pagination and case-insensitive name search; includes archived configurations. executable is true only for active discounts.",
+        "description": "Discounts assigned to the organization (summary fields only). PlatformAdmin any organization; Owner/Admin own organization and the selected-store Manager read-only; Cashier 403. Standard pagination and case-insensitive name search; includes archived. state is the organization's effective lifecycle; discountState and assignmentState are the template and assignment states. executable is true only for a configured discount whose assignment is active.",
         "parameters": [
           {
             "name": "organizationId",
@@ -6308,7 +6308,7 @@
         "tags": [
           "Alpha"
         ],
-        "description": "Create Draft configuration only. Benefit.type selects one of 20 typed schemas. Monetary integers are organization currency minor units; percentages are integer basis points. Omitted optional sections use unrestricted defaults. No discount is applied. Requires UUID Idempotency-Key.",
+        "description": "Deprecated: prefer POST platform/discounts. Creates an organization-owned Draft (assigned to this organization, inactive) that cannot be assigned elsewhere. Benefit.type selects one of 20 typed schemas. Monetary integers are organization currency minor units; percentages are integer basis points. Omitted optional sections use unrestricted defaults. No discount is applied. Requires UUID Idempotency-Key.",
         "parameters": [
           {
             "name": "organizationId",
@@ -6503,7 +6503,7 @@
         "tags": [
           "Alpha"
         ],
-        "description": "Replace the complete configuration with expectedRevision. Omitted optional sections clear previous restrictions. Saving returns lifecycle to Draft. Archived configurations cannot change. Does not update organization-wide exclusions.",
+        "description": "Deprecated for platform discounts (use PUT platform/discounts/{discountId}); edits organization-owned discounts only. Replace the complete configuration with expectedRevision. Omitted optional sections clear previous restrictions. Saving returns lifecycle to Draft. Archived configurations cannot change. Does not update organization-wide exclusions.",
         "parameters": [
           {
             "name": "organizationId",
@@ -6620,7 +6620,7 @@
         "tags": [
           "Alpha"
         ],
-        "description": "Explicit revision-controlled draft/configured/paused/archived lifecycle. Configured means configuration marked complete, never live/executable. Archive is terminal and preserves history/references. No hard-delete endpoint exists.",
+        "description": "Deprecated: prefer platform lifecycle and organization activate/deactivate. active/paused toggle only this organization's assignment (paused reads back as configured); draft/configured/archived change the template and are accepted only for organization-owned discounts. Archive is terminal and preserves history/references. No hard-delete endpoint exists.",
         "parameters": [
           {
             "name": "organizationId",
@@ -16664,6 +16664,1139 @@
           }
         }
       }
+    },
+    "/api/v1/alpha/platform/discounts": {
+      "get": {
+        "tags": [
+          "Alpha"
+        ],
+        "description": "Platform discount templates with per-template assigned/active organization counts. Standard pagination and case-insensitive name search; includes archived templates.",
+        "parameters": [
+          {
+            "name": "CurrentPage",
+            "in": "query",
+            "schema": {
+              "maximum": 1000000,
+              "minimum": 1,
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          },
+          {
+            "name": "PageSize",
+            "in": "query",
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          },
+          {
+            "name": "SearchString",
+            "in": "query",
+            "schema": {
+              "maxLength": 100,
+              "minLength": 0,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeOfDataListResponseOfPlatformDiscountSummary"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Alpha"
+        ],
+        "description": "Create a draft discount template without choosing an organization. currency is required and must match an organization's currency before it can be assigned. Nothing executes until the template is configured, assigned and activated for an organization. Requires UUID Idempotency-Key.",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfigurationInput"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfigurationInput"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfigurationInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeOfPlatformDiscountView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/alpha/platform/discounts/{discountId}": {
+      "get": {
+        "tags": [
+          "Alpha"
+        ],
+        "parameters": [
+          {
+            "name": "discountId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeOfPlatformDiscountView"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Alpha"
+        ],
+        "description": "Replace the complete configuration with expectedRevision. Saving returns the template to draft, which stops it executing in every organization until it is configured again. Archived templates cannot change; currency cannot change while assigned.",
+        "parameters": [
+          {
+            "name": "discountId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateInput"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateInput"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeOfPlatformDiscountView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/alpha/platform/discounts/{discountId}/lifecycle": {
+      "post": {
+        "tags": [
+          "Alpha"
+        ],
+        "description": "Revision-controlled template lifecycle: draft, configured or archived. Configured means ready to be activated by organizations; archived is terminal, blocks every organization and preserves assignments and history.",
+        "parameters": [
+          {
+            "name": "discountId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TemplateLifecycleInput"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TemplateLifecycleInput"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/TemplateLifecycleInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeOfPlatformDiscountView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/alpha/platform/discounts/{discountId}/versions": {
+      "get": {
+        "tags": [
+          "Alpha"
+        ],
+        "description": "Immutable configuration snapshots, newest revision first. Standard page bounds; searchString is not supported on history.",
+        "parameters": [
+          {
+            "name": "discountId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "CurrentPage",
+            "in": "query",
+            "schema": {
+              "maximum": 1000000,
+              "minimum": 1,
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          },
+          {
+            "name": "PageSize",
+            "in": "query",
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          },
+          {
+            "name": "SearchString",
+            "in": "query",
+            "schema": {
+              "maxLength": 100,
+              "minLength": 0,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeOfDataListResponseOfVersionView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/alpha/platform/discounts/{discountId}/organizations": {
+      "get": {
+        "tags": [
+          "Alpha"
+        ],
+        "description": "Organizations the discount is assigned to, with each organization's own assignment state. Standard pagination and case-insensitive organization-name search.",
+        "parameters": [
+          {
+            "name": "discountId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "CurrentPage",
+            "in": "query",
+            "schema": {
+              "maximum": 1000000,
+              "minimum": 1,
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          },
+          {
+            "name": "PageSize",
+            "in": "query",
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          },
+          {
+            "name": "SearchString",
+            "in": "query",
+            "schema": {
+              "maxLength": 100,
+              "minLength": 0,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeOfDataListResponseOfAssignmentView"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Alpha"
+        ],
+        "description": "Assign the discount to one organization; the assignment starts inactive. 409 for duplicates and archived discounts; 400 for currency mismatch, another organization's discount, or store/category/product references outside the organization. Requires UUID Idempotency-Key.",
+        "parameters": [
+          {
+            "name": "discountId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiscountAssignmentInput"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiscountAssignmentInput"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiscountAssignmentInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeOfAssignmentView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/alpha/platform/discounts/{discountId}/organizations/{organizationId}": {
+      "delete": {
+        "tags": [
+          "Alpha"
+        ],
+        "description": "Remove the assignment for one organization only. The discount stops applying there immediately; open drafts must re-quote. Returns the removed assignment. Requires UUID Idempotency-Key.",
+        "parameters": [
+          {
+            "name": "discountId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "organizationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeOfAssignmentView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/alpha/organizations/{organizationId}/discounts/{discountId}/activate": {
+      "post": {
+        "tags": [
+          "Alpha"
+        ],
+        "description": "Activate an assigned, configured discount for this organization only. PlatformAdmin any organization; Owner/Admin own organization. 404 when unassigned; 409 when archived, not configured, already active or not executable; 400 for currency or reference mismatch. Requires UUID Idempotency-Key.",
+        "parameters": [
+          {
+            "name": "organizationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "discountId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeOfAssignmentView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/alpha/organizations/{organizationId}/discounts/{discountId}/deactivate": {
+      "post": {
+        "tags": [
+          "Alpha"
+        ],
+        "description": "Deactivate the discount for this organization only; other organizations are unaffected. PlatformAdmin any organization; Owner/Admin own organization. Requires UUID Idempotency-Key.",
+        "parameters": [
+          {
+            "name": "organizationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "discountId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeOfAssignmentView"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -20045,7 +21178,9 @@
           "currency",
           "state",
           "revision",
-          "executable"
+          "executable",
+          "discountState",
+          "assignmentState"
         ],
         "type": "object",
         "properties": {
@@ -20075,6 +21210,12 @@
           },
           "executable": {
             "type": "boolean"
+          },
+          "discountState": {
+            "type": "string"
+          },
+          "assignmentState": {
+            "type": "string"
           }
         }
       },
@@ -20088,7 +21229,9 @@
           "readiness",
           "globalExclusionRevision",
           "createdAt",
-          "updatedAt"
+          "updatedAt",
+          "discountState",
+          "assignmentState"
         ],
         "type": "object",
         "properties": {
@@ -20124,6 +21267,12 @@
           "updatedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "discountState": {
+            "type": "string"
+          },
+          "assignmentState": {
+            "type": "string"
           }
         }
       },
@@ -29756,6 +30905,402 @@
             "format": "int32"
           }
         }
+      },
+      "AssignmentView": {
+        "required": [
+          "discountId",
+          "organizationId",
+          "organizationName",
+          "assignmentState",
+          "discountState",
+          "currency",
+          "createdAt",
+          "updatedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "discountId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "organizationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "organizationName": {
+            "type": "string"
+          },
+          "assignmentState": {
+            "type": "string"
+          },
+          "discountState": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "DataListResponseOfAssignmentView": {
+        "required": [
+          "items",
+          "totalCount",
+          "currentPage",
+          "pageSize"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssignmentView"
+            }
+          },
+          "totalCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "currentPage": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "pageSize": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "DataListResponseOfPlatformDiscountSummary": {
+        "required": [
+          "items",
+          "totalCount",
+          "currentPage",
+          "pageSize"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlatformDiscountSummary"
+            }
+          },
+          "totalCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "currentPage": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "pageSize": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "DiscountAssignmentInput": {
+        "required": [
+          "organizationId"
+        ],
+        "type": "object",
+        "properties": {
+          "organizationId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          }
+        },
+        "additionalProperties": false
+      },
+      "EnvelopeOfAssignmentView": {
+        "required": [
+          "success",
+          "data",
+          "message"
+        ],
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "data": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AssignmentView"
+              }
+            ]
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "EnvelopeOfDataListResponseOfAssignmentView": {
+        "required": [
+          "success",
+          "data",
+          "message"
+        ],
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "data": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DataListResponseOfAssignmentView"
+              }
+            ]
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "EnvelopeOfDataListResponseOfPlatformDiscountSummary": {
+        "required": [
+          "success",
+          "data",
+          "message"
+        ],
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "data": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DataListResponseOfPlatformDiscountSummary"
+              }
+            ]
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "EnvelopeOfPlatformDiscountView": {
+        "required": [
+          "success",
+          "data",
+          "message"
+        ],
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "data": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PlatformDiscountView"
+              }
+            ]
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "PlatformDiscountSummary": {
+        "required": [
+          "id",
+          "name",
+          "type",
+          "currency",
+          "state",
+          "revision",
+          "ownerOrganizationId",
+          "assignedOrganizations",
+          "activeOrganizations",
+          "createdAt",
+          "updatedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "ownerOrganizationId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "assignedOrganizations": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "activeOrganizations": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "PlatformDiscountView": {
+        "required": [
+          "id",
+          "name",
+          "description",
+          "type",
+          "currency",
+          "state",
+          "revision",
+          "ownerOrganizationId",
+          "configuration",
+          "readiness",
+          "createdBy",
+          "createdAt",
+          "updatedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "ownerOrganizationId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "configuration": {
+            "$ref": "#/components/schemas/ConfigurationInput"
+          },
+          "readiness": {
+            "$ref": "#/components/schemas/Readiness"
+          },
+          "createdBy": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "TemplateLifecycleInput": {
+        "required": [
+          "state"
+        ],
+        "type": "object",
+        "properties": {
+          "expectedRevision": {
+            "maximum": 9223372036854776000,
+            "minimum": 1,
+            "type": "integer",
+            "format": "int64"
+          },
+          "state": {
+            "pattern": "^(draft|configured|archived)$",
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       }
     },
     "securitySchemes": {

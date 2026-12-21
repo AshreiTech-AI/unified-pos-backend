@@ -42,12 +42,23 @@ Enums retain existing numeric JSON encoding. JWT role claims/token response cons
 | POST `/organizations/{org}/accounts` | AccountInput | AccountView; Platform creates Owner/Admin/Manager/Cashier (roles 0–3); org admin creates Manager/Cashier; selected-store Manager creates Cashier |
 | PUT `/accounts/{id}/assignments` | AssignmentInput | AccountView; same role boundaries; replacement is atomic and revokes sessions |
 | PUT `/stores/{store}/registers/{register}/cashiers` | `{cashierIds: UUID[]}` | `{registerId,cashierIds}`; Platform target store, own-organization Owner/Admin or selected-store Manager; atomically replaces this register's cashiers without removing their other registers |
-| GET `/organizations/{org}/discounts` | pagination/search | Platform-only configuration directory, all states; executable=false |
-| POST `/organizations/{org}/discounts` | ConfigurationInput | Platform-only; typed benefit, Draft revision 1; no discount application |
-| GET `/organizations/{org}/discounts/{id}` | — | Platform-only DiscountView with lifecycle, current readiness/blockers and global policy revision |
-| PUT `/organizations/{org}/discounts/{id}` | `{expectedRevision,configuration}` | Platform-only full replacement; omitted optional rules clear; next revision, Draft |
-| POST `/organizations/{org}/discounts/{id}/lifecycle` | `{expectedRevision,state}` | Platform-only draft/configured/paused/archived; none enables execution |
-| GET `/organizations/{org}/discounts/{id}/versions` | pagination, no search | Platform-only immutable snapshots, descending revision |
+| GET `/platform/discounts` | pagination/search | PlatformAdmin: discount templates with `assignedOrganizations`/`activeOrganizations` counts, all states |
+| POST `/platform/discounts` | ConfigurationInput (`currency` required) | PlatformAdmin: Draft template, revision 1, no organization; `Idempotency-Key` |
+| GET `/platform/discounts/{id}` | — | PlatformAdmin: PlatformDiscountView (template state, readiness/blockers, `ownerOrganizationId`, `createdBy`) |
+| PUT `/platform/discounts/{id}` | `{expectedRevision,configuration}` | PlatformAdmin full replacement; returns template to Draft; next revision |
+| POST `/platform/discounts/{id}/lifecycle` | `{expectedRevision,state}` | PlatformAdmin: draft/configured/archived (template-wide) |
+| GET `/platform/discounts/{id}/versions` | pagination, no search | PlatformAdmin immutable snapshots, descending revision |
+| GET `/platform/discounts/{id}/organizations` | pagination/search by organization name | PlatformAdmin: AssignmentView per organization |
+| POST `/platform/discounts/{id}/organizations` | `{organizationId}` | PlatformAdmin: AssignmentView, starts `inactive`; 409 duplicate/archived, 400 currency mismatch or foreign references |
+| DELETE `/platform/discounts/{id}/organizations/{org}` | — | PlatformAdmin: removes only that organization's assignment; returns the removed AssignmentView |
+| GET `/organizations/{org}/discounts` | pagination/search | Discounts **assigned** to the organization (summary, all states); PlatformAdmin, Owner/Admin own org, selected-store Manager read-only |
+| GET `/organizations/{org}/discounts/{id}` | — | PlatformAdmin: DiscountView for the assigned discount (404 when unassigned) |
+| POST `/organizations/{org}/discounts/{id}/activate` | — | AssignmentView; PlatformAdmin or own-org Owner/Admin; only this organization's assignment changes |
+| POST `/organizations/{org}/discounts/{id}/deactivate` | — | AssignmentView; same authorization |
+| POST `/organizations/{org}/discounts` | ConfigurationInput | **Deprecated.** PlatformAdmin: organization-owned Draft, auto-assigned (inactive) to that organization only |
+| PUT `/organizations/{org}/discounts/{id}` | `{expectedRevision,configuration}` | **Deprecated.** Organization-owned discounts only (409 for templates) |
+| POST `/organizations/{org}/discounts/{id}/lifecycle` | `{expectedRevision,state}` | **Deprecated.** `active`/`paused` map to this organization's assignment; draft/configured/archived only for organization-owned discounts |
+| GET `/organizations/{org}/discounts/{id}/versions` | pagination, no search | PlatformAdmin immutable snapshots of an assigned discount |
 | GET `/organizations/{org}/discount-product-exclusions` | — | Platform-only independent global policy; revision 0/empty before first save |
 | PUT `/organizations/{org}/discount-product-exclusions` | `{expectedRevision,productIds}` | Platform-only full replacement, separate revision/idempotency/history |
 | GET `/organizations/{org}/discount-product-exclusions/versions` | pagination, no search | Platform-only global exclusion history |
@@ -1362,3 +1373,80 @@ Endpoints: `GET /organizations/{org}/reports/overview` and `GET /platform/activi
 
 ### Not built: scheduled reports
 `/organizations/{org}/report-schedules` is not implemented. It is waiting for product-owner confirmation of scope and a decision on the delivery channel.
+
+
+## Platform discount templates and organization assignments (2026-12-21)
+
+Paths in this section are relative to `/api/v1/alpha`, like every other alpha route.
+
+A discount is now a reusable platform-level **template**. It is no longer owned by an organization. Whether it runs in a given organization is a separate, persisted **assignment** (`DiscountOrganizationAssignment`, unique per discount and organization). Nothing impersonates an organization and no placeholder organization id is used: a template's `organizationId` is `null`.
+
+### States
+
+| Level | Field | Values | Meaning |
+| --- | --- | --- | --- |
+| Template | `state` / `discountState` | `draft`, `configured`, `archived` | Shared by every organization. Editing returns it to `draft`. `archived` is terminal. |
+| Assignment | `assignmentState` | `inactive`, `active` | Independent per organization. New assignments start `inactive`. |
+
+Organization A activating a discount never changes Organization B's assignment; each activate/deactivate touches only the `{organizationId}` row.
+
+### Checkout eligibility
+
+A discount applies at quote, save and completion only when **all** hold: it is assigned to the organization, that assignment is `active`, the template is `configured` (so never `draft` or `archived`), its currency equals the organization currency, and the existing store, channel, schedule and cart rules pass. Completion re-checks the same rules at the quoted revision; a deactivated, unassigned, archived or edited discount returns 409 and asks for a new quote. Unassigned discounts never apply.
+
+### Assignment and activation validation
+
+| Rule | Result |
+| --- | --- |
+| Already assigned | 409 |
+| Archived discount (assign or activate) | 409 |
+| Currency differs from the organization | 400 `organizationId` |
+| `availability.storeIds` (or category/product ids) not in the organization | 400 with the usual reference field names, e.g. `availability.storeIds` |
+| Organization-owned discount assigned elsewhere | 400 `organizationId` |
+| Activate while not assigned | 404 |
+| Activate a `draft` template, one with non-executable features, or one whose coupon an active discount in the organization already uses | 409 |
+| Activate/deactivate when already in that state | 409 |
+
+Store, category and product ids are validated against each organization **when it is assigned and again when it is activated**, because a template can name ids that exist in only one organization. Such a template can only ever run where those ids resolve. Templates have no database foreign keys to catalog rows, so a catalog row deleted later simply stops matching.
+
+### Contracts
+
+Assignment request: `{"organizationId":"…"}`.
+
+Assignment response (`AssignmentView`; the list returns the same shape):
+
+```json
+{"discountId":"…","organizationId":"…","organizationName":"Acme","assignmentState":"active","discountState":"configured","currency":"PKR","createdAt":"…","updatedAt":"…"}
+```
+
+Template create body is the existing `ConfigurationInput`; `currency` is required and must be one of PKR, USD, EUR, GBP, AED, CAD, AUD. Currency cannot change while the discount is assigned.
+
+Organization list/detail rows gain `discountState` and `assignmentState`; their `state` stays the organization's effective lifecycle (`draft`, `configured`, `active`, `archived`) so existing clients keep working, and `executable` is true only for a configured discount whose assignment is active.
+
+Every mutation requires a UUID `Idempotency-Key`. `expectedRevision` on PUT and platform lifecycle is the template revision. Each assignment also carries an internal revision that is a concurrency token and increments on every state change; it is not returned.
+
+### Authorization
+
+| Endpoint group | PlatformAdmin | Owner/Admin | Manager | Cashier |
+| --- | --- | --- | --- | --- |
+| `/platform/discounts/**` (all) | ✓ | 403 | 403 | 403 |
+| GET `/organizations/{org}/discounts` | any org | own org | selected store | 403 |
+| GET `/organizations/{org}/discounts/{id}`, `/versions` | ✓ | 403 | 403 | 403 |
+| POST `…/activate`, `…/deactivate` | any org | own org | 403 | 403 |
+
+### Deprecated organization-scoped writes
+
+`POST`/`PUT`/`lifecycle` under `/organizations/{org}/discounts` still work for discounts that predate templates (including every migrated discount) and for new organization-owned discounts, which keep FK-enforced references and cannot be assigned to another organization. Prefer the platform routes for anything new. Through these routes `lifecycle` `active` and `paused` set or clear only that organization's assignment (a pause reads back as `configured`), and any lifecycle change to a shared template returns 409. Revisions no longer change on activation, so `expectedRevision` after `configured` stays the same value when activating.
+
+### Migration `DiscountTemplatesAndAssignments`
+
+Idempotent script: `UnifiedPOS.Infrastructure/Databases/Migrations/DiscountTemplatesAndAssignments.sql`.
+
+- `DiscountConfiguration.OrganizationId` and `DiscountConfigurationVersion.OrganizationId` become nullable; `DiscountConfiguration.CreatedBy` is added. The `(Id, OrganizationId)` alternate key and the two composite foreign keys that used it are replaced by foreign keys on `DiscountId`.
+- New table `DiscountOrganizationAssignment` with a unique `(DiscountId, OrganizationId)` index and a state check.
+- **Backfill:** one assignment is inserted for every existing discount, for its own organization. Configurations, versions and references are not copied, rewritten or deleted. Existing `active` discounts become `configured` with an `active` assignment; `paused` becomes `configured` with an `inactive` assignment; `draft`, `configured` and `archived` keep their state with an `inactive` assignment. Revisions are unchanged, so drafts already quoted with an active discount keep completing.
+- The `DiscountConfiguration` state check now allows `draft`, `configured`, `archived`. Historical version rows keep their original state text.
+- Two indexes on `DiscountConfiguration` are dropped and recreated unchanged around the nullability change.
+- `Down` refuses (error 50001) while any platform template exists, because the previous schema cannot represent them; otherwise it restores `active` from active assignments.
+
+Deploy the migration before the new build: the previous build cannot read a nullable `OrganizationId`, and the new build reads the assignment table. Organization deletion removes that organization's assignments and the discounts it owns; platform templates are kept.

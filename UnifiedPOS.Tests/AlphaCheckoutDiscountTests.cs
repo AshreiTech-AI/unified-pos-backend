@@ -79,7 +79,7 @@ public partial class AlphaWorkflowTests
         var (id, quote) = await QuotedSaveAsync(f, input);
         Assert.Equal((100L, 150L), (quote.DiscountCents, quote.TotalCents));
         var platform = await f.AddActor(UserRole.PlatformAdmin, true);
-        await f.For(platform.User, platform.Session).DiscountLifecycleAsync(f.Actor.OrganizationId, discount.Id, new() { ExpectedRevision = 3, State = "paused" }, Key(), default);
+        await f.For(platform.User, platform.Session).DiscountLifecycleAsync(f.Actor.OrganizationId, discount.Id, new() { ExpectedRevision = 2, State = "paused" }, Key(), default);
         await AssertStatus(409, () => f.Service.CompleteDraftAsync(id, Tenders(new TenderInput { Method = AlphaService.CashTender, AmountCents = 150, CashReceivedCents = 150 }), Key(), default));
     }
 

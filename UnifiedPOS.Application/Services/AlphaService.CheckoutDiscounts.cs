@@ -79,7 +79,8 @@ public sealed partial class AlphaService
     // Explicit selections (coupon or a manual-method discount) take precedence; otherwise the best automatic discount applies.
     private async Task<AppliedDiscount?> ConfiguredDiscountAsync(QuoteInput model, Location store, PricedLine[] lines, string? coupon, CancellationToken ct)
     {
-        var rows = await Repository.ListAsync<DiscountConfiguration, DiscountConfiguration>(x => x.OrganizationId == OrgId && x.State == DiscountEngine.ActiveState, x => x, MaximumActiveDiscounts, ct);
+        // Only discounts assigned to this organization, active for it, configured and in its currency are candidates.
+        var rows = await Repository.ExecutableDiscountsAsync(OrgId, null, MaximumActiveDiscounts, ct);
         var candidates = rows.Select(row => (Row: row, Value: ReadDiscountConfiguration(row.ConfigurationJson))).ToArray();
         var explicitSource = coupon != null ? CouponDiscountSource : model.DiscountId.HasValue ? ManualDiscountSource : null;
         if (explicitSource != null)
@@ -144,7 +145,7 @@ public sealed partial class AlphaService
     {
         foreach (var applied in draft.Discounts)
         {
-            if (applied.DiscountId is Guid discountId && !await Repository.AnyAsync<DiscountConfiguration>(x => x.Id == discountId && x.OrganizationId == draft.OrganizationId && x.State == DiscountEngine.ActiveState && x.Revision == applied.DiscountRevision, ct))
+            if (applied.DiscountId is Guid discountId && (applied.DiscountRevision is not long revision || !await Repository.IsDiscountExecutableAsync(draft.OrganizationId, discountId, revision, ct)))
                 throw PosException.Conflict("A discount on this sale changed or ended. Request a new quote and save before completing.");
             if (applied.ApprovalId is not Guid approvalId) continue;
             var approval = await Repository.FindAsync<DiscountApproval>(x => x.Id == approvalId, ct) ?? throw PosException.Missing();

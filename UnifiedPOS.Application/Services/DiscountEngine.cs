@@ -5,7 +5,13 @@ namespace UnifiedPOS.Application.Services;
 // Evaluates the executable discount subset against a priced cart. Pure and deterministic: no I/O, no clock reads.
 public static class DiscountEngine
 {
+    // Assignment states (per organization). ActiveState is also the organization-effective state shown to legacy clients.
     public const string ActiveState = "active";
+    public const string InactiveState = "inactive";
+    // Template states (organization independent).
+    public const string DraftState = "draft";
+    public const string ConfiguredState = "configured";
+    public const string ArchivedState = "archived";
     public const string PosChannel = "pos";
     private const int BasisPointsScale = 10_000;
 

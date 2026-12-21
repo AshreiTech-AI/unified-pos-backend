@@ -1042,6 +1042,9 @@ namespace UnifiedPOS.Infrastructure.Databases.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("nvarchar(64)");
 
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<DateTime>("CreatedOn")
                         .HasColumnType("datetime2");
 
@@ -1058,7 +1061,7 @@ namespace UnifiedPOS.Infrastructure.Databases.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
 
-                    b.Property<Guid>("OrganizationId")
+                    b.Property<Guid?>("OrganizationId")
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<long>("Revision")
@@ -1091,7 +1094,7 @@ namespace UnifiedPOS.Infrastructure.Databases.Migrations
 
                     b.ToTable("DiscountConfiguration", null, t =>
                         {
-                            t.HasCheckConstraint("CK_DiscountConfiguration_State", "[Revision] > 0 AND [State] IN ('draft','configured','active','paused','archived') AND ISJSON([ConfigurationJson]) = 1");
+                            t.HasCheckConstraint("CK_DiscountConfiguration_State", "[Revision] > 0 AND [State] IN ('draft','configured','archived') AND ISJSON([ConfigurationJson]) = 1");
                         });
                 });
 
@@ -1117,7 +1120,7 @@ namespace UnifiedPOS.Infrastructure.Databases.Migrations
                     b.Property<DateTime>("ModifiedOn")
                         .HasColumnType("datetime2");
 
-                    b.Property<Guid>("OrganizationId")
+                    b.Property<Guid?>("OrganizationId")
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<long>("Revision")
@@ -1135,8 +1138,6 @@ namespace UnifiedPOS.Infrastructure.Databases.Migrations
                         .HasColumnType("rowversion");
 
                     b.HasKey("Id");
-
-                    b.HasIndex("DiscountId", "OrganizationId");
 
                     b.HasIndex("DiscountId", "Revision")
                         .IsUnique();
@@ -1234,6 +1235,51 @@ namespace UnifiedPOS.Infrastructure.Databases.Migrations
                         });
                 });
 
+            modelBuilder.Entity("UnifiedPOS.Domain.Entities.DiscountOrganizationAssignment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedOn")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("DiscountId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("ModifiedOn")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<long>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.Property<byte[]>("Version")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DiscountId", "OrganizationId")
+                        .IsUnique();
+
+                    b.HasIndex("OrganizationId", "State", "DiscountId");
+
+                    b.ToTable("DiscountOrganizationAssignment", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_DiscountOrganizationAssignment_State", "[Revision] > 0 AND [State] IN ('inactive','active')");
+                        });
+                });
+
             modelBuilder.Entity("UnifiedPOS.Domain.Entities.DiscountReference", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1277,8 +1323,6 @@ namespace UnifiedPOS.Infrastructure.Databases.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("CategoryId", "OrganizationId");
-
-                    b.HasIndex("DiscountId", "OrganizationId");
 
                     b.HasIndex("PolicyId", "OrganizationId");
 
@@ -3810,16 +3854,14 @@ namespace UnifiedPOS.Infrastructure.Databases.Migrations
                     b.HasOne("UnifiedPOS.Domain.Entities.Organization", null)
                         .WithMany()
                         .HasForeignKey("OrganizationId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("UnifiedPOS.Domain.Entities.DiscountConfigurationVersion", b =>
                 {
                     b.HasOne("UnifiedPOS.Domain.Entities.DiscountConfiguration", null)
                         .WithMany()
-                        .HasForeignKey("DiscountId", "OrganizationId")
-                        .HasPrincipalKey("Id", "OrganizationId")
+                        .HasForeignKey("DiscountId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
@@ -3843,17 +3885,31 @@ namespace UnifiedPOS.Infrastructure.Databases.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("UnifiedPOS.Domain.Entities.DiscountOrganizationAssignment", b =>
+                {
+                    b.HasOne("UnifiedPOS.Domain.Entities.DiscountConfiguration", null)
+                        .WithMany()
+                        .HasForeignKey("DiscountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("UnifiedPOS.Domain.Entities.Organization", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("UnifiedPOS.Domain.Entities.DiscountReference", b =>
                 {
+                    b.HasOne("UnifiedPOS.Domain.Entities.DiscountConfiguration", null)
+                        .WithMany()
+                        .HasForeignKey("DiscountId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("UnifiedPOS.Domain.Entities.Category", null)
                         .WithMany()
                         .HasForeignKey("CategoryId", "OrganizationId")
-                        .HasPrincipalKey("Id", "OrganizationId")
-                        .OnDelete(DeleteBehavior.Restrict);
-
-                    b.HasOne("UnifiedPOS.Domain.Entities.DiscountConfiguration", null)
-                        .WithMany()
-                        .HasForeignKey("DiscountId", "OrganizationId")
                         .HasPrincipalKey("Id", "OrganizationId")
                         .OnDelete(DeleteBehavior.Restrict);
 

@@ -7,6 +7,7 @@ namespace UnifiedPOS.Application.Validation;
 
 public sealed class DiscountValidation
 {
+    public static readonly string[] SupportedCurrencies = ["PKR", "USD", "EUR", "GBP", "AED", "CAD", "AUD"];
     private readonly Dictionary<string, string[]> errors = [];
     private void Check(bool valid, string field, string message) { if (!valid) errors.TryAdd(field, [message]); }
     private void Choice(string? value, string field, params string[] choices) => Check(value != null && choices.Contains(value), field, $"Choose one of: {string.Join(", ", choices)}.");

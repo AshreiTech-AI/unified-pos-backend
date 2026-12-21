@@ -114,7 +114,13 @@ public class DiscountValidationTests
         Assert.Contains(discount.GetIndexes(), x => x.IsUnique && x.Properties.Select(p => p.Name).SequenceEqual(["OrganizationId", "Coupon"]));
         var reference = context.Model.FindEntityType(typeof(DiscountReference))!;
         Assert.Equal(5, reference.GetForeignKeys().Count());
-        Assert.All(reference.GetForeignKeys(), fk => { Assert.Contains(fk.Properties, p => p.Name == "OrganizationId"); Assert.Equal(DeleteBehavior.Restrict, fk.DeleteBehavior); });
+        // Discount ownership is optional (templates), so that FK is by discount id; every catalog/policy FK stays organization-scoped.
+        Assert.All(reference.GetForeignKeys().Where(fk => fk.PrincipalEntityType.ClrType != typeof(DiscountConfiguration)), fk => Assert.Contains(fk.Properties, p => p.Name == "OrganizationId"));
+        Assert.All(reference.GetForeignKeys(), fk => Assert.Equal(DeleteBehavior.Restrict, fk.DeleteBehavior));
+        var assignment = context.Model.FindEntityType(typeof(DiscountOrganizationAssignment))!;
+        Assert.True(assignment.FindProperty(nameof(DiscountOrganizationAssignment.Revision))!.IsConcurrencyToken);
+        Assert.Contains(assignment.GetIndexes(), x => x.IsUnique && x.Properties.Select(p => p.Name).SequenceEqual(["DiscountId", "OrganizationId"]));
+        Assert.True(discount.FindProperty(nameof(DiscountConfiguration.OrganizationId))!.IsNullable);
         Assert.Contains(context.Model.FindEntityType(typeof(DiscountConfigurationVersion))!.GetIndexes(), x => x.IsUnique && x.Properties.Select(p => p.Name).SequenceEqual(["DiscountId", "Revision"]));
     }
 }

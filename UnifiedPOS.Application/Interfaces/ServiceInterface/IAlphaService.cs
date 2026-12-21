@@ -13,6 +13,16 @@ public interface IAlphaService
     Task<ResponseMessage> SaveDiscountAsync(Guid organizationId, Guid? id, Discount.ConfigurationInput model, long expectedRevision, string key, CancellationToken ct);
     Task<ResponseMessage> DiscountLifecycleAsync(Guid organizationId, Guid id, Discount.LifecycleInput model, string key, CancellationToken ct);
     Task<ResponseMessage> DiscountHistoryAsync(Guid organizationId, Guid id, Pagination page, CancellationToken ct);
+    Task<ResponseMessage> PlatformDiscountsAsync(Pagination page, CancellationToken ct);
+    Task<ResponseMessage> PlatformDiscountAsync(Guid id, CancellationToken ct);
+    Task<ResponseMessage> SavePlatformDiscountAsync(Guid? id, Discount.ConfigurationInput model, long expectedRevision, string key, CancellationToken ct);
+    Task<ResponseMessage> PlatformDiscountLifecycleAsync(Guid id, Discount.TemplateLifecycleInput model, string key, CancellationToken ct);
+    Task<ResponseMessage> PlatformDiscountHistoryAsync(Guid id, Pagination page, CancellationToken ct);
+    Task<ResponseMessage> DiscountAssignmentsAsync(Guid id, Pagination page, CancellationToken ct);
+    Task<ResponseMessage> AssignDiscountAsync(Guid id, Discount.DiscountAssignmentInput model, string key, CancellationToken ct);
+    Task<ResponseMessage> UnassignDiscountAsync(Guid id, Guid organizationId, string key, CancellationToken ct);
+    Task<ResponseMessage> ActivateDiscountAsync(Guid organizationId, Guid id, string key, CancellationToken ct);
+    Task<ResponseMessage> DeactivateDiscountAsync(Guid organizationId, Guid id, string key, CancellationToken ct);
     Task<ResponseMessage> DiscountPolicyAsync(Guid organizationId, CancellationToken ct);
     Task<ResponseMessage> SaveDiscountPolicyAsync(Guid organizationId, Discount.PolicyInput model, string key, CancellationToken ct);
     Task<ResponseMessage> DiscountPolicyHistoryAsync(Guid organizationId, Pagination page, CancellationToken ct);
@@ -105,6 +115,7 @@ public interface IAlphaService
     Task<ResponseMessage> SaveTargetAsync(Guid organizationId, Insights.TargetInput model, string key, CancellationToken ct);
     Task<ResponseMessage> TargetProgressAsync(Guid organizationId, Insights.TargetQuery query, CancellationToken ct);
     Task<ResponseMessage> ExceptionsAsync(Guid organizationId, Insights.ExceptionQuery query, CancellationToken ct);
+    Task<ResponseMessage> ExceptionsAsync(Guid organizationId, Insights.ExceptionQuery query, Pagination page, CancellationToken ct);
     Task<ResponseMessage> StoreHealthAsync(Guid storeId, CancellationToken ct);
     Task<ResponseMessage> ManualDiscountsAsync(Guid registerId, CancellationToken ct);
     Task<ResponseMessage> CustomersAsync(Guid organizationId, Pagination page, CancellationToken ct);

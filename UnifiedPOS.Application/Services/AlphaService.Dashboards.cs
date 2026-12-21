@@ -224,6 +224,14 @@ public sealed partial class AlphaService
 
     public async Task<ResponseMessage> ExceptionsAsync(Guid organizationId, ExceptionQuery query, CancellationToken ct)
     {
+        var response = await ExceptionsAsync(organizationId, query,
+            new Pagination { CurrentPage = 1, PageSize = MaximumExceptionsPerKind }, ct);
+        var page = (DataListResponse<ExceptionItem>)response.data!;
+        return ResponseMessage.Ok(page.Items.ToArray());
+    }
+
+    public async Task<ResponseMessage> ExceptionsAsync(Guid organizationId, ExceptionQuery query, Pagination page, CancellationToken ct)
+    {
         var storeId = await ReportStoreAsync(organizationId, query.StoreId, ct);
         var now = DateTime.UtcNow;
         var since = now.AddDays(-query.Days);
@@ -248,7 +256,10 @@ public sealed partial class AlphaService
                 x.ClosedOn == null && x.CreatedOn < stale,
             x => new ExceptionItem("day-close", x.Id, "Shift still open", "Shift opened more than 24 hours ago is not closed.",
                 x.StoreId, null, x.Currency, x.CreatedOn, x.RegisterId), MaximumExceptionsPerKind, ct));
-        return ResponseMessage.Ok(items.OrderByDescending(x => x.CreatedAt).ThenBy(x => x.Id).ToArray());
+        var ordered = items.OrderByDescending(x => x.CreatedAt).ThenBy(x => x.Id).ToArray();
+        return ResponseMessage.Ok(new DataListResponse<ExceptionItem>(
+            ordered.Skip((page.CurrentPage - 1) * page.PageSize).Take(page.PageSize).ToArray(),
+            ordered.Length, page.CurrentPage, page.PageSize));
     }
 
     public async Task<ResponseMessage> StoreHealthAsync(Guid storeId, CancellationToken ct)
@@ -280,8 +291,7 @@ public sealed partial class AlphaService
             if (actor.Role == UserRole.Manager && await SelectedStoreAsync(ct) != store.Id) throw PosException.Forbidden();
         }
         var currency = await OrganizationCurrencyAsync(store.OrganizationId, ct);
-        var rows = await Repository.ListAsync<DiscountConfiguration, DiscountConfiguration>(x => x.OrganizationId == store.OrganizationId && x.State == DiscountEngine.ActiveState &&
-            x.Currency == currency, x => x, MaximumActiveDiscounts, ct);
+        var rows = await Repository.ExecutableDiscountsAsync(store.OrganizationId, currency, MaximumActiveDiscounts, ct);
         var now = DateTimeOffset.UtcNow;
         return ResponseMessage.Ok(rows.Select(row => (Row: row, Value: ReadDiscountConfiguration(row.ConfigurationJson)))
             .Where(c => c.Value.Application.Method == "manual" && DiscountEngine.UnsupportedFeatures(c.Value).Count == 0 && DiscountEngine.IsAvailable(c.Value, store.Id, now))

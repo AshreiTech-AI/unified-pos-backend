@@ -11,7 +11,6 @@ public partial class POSContext
         model.Entity<Category>().HasAlternateKey(x => new { x.Id, x.OrganizationId });
         var discount = model.Entity<DiscountConfiguration>();
         discount.HasOne<Organization>().WithMany().HasForeignKey(x => x.OrganizationId);
-        discount.HasAlternateKey(x => new { x.Id, x.OrganizationId });
         discount.Property(x => x.Name).HasMaxLength(100);
         discount.Property(x => x.Type).HasMaxLength(32);
         discount.Property(x => x.Currency).HasMaxLength(3);
@@ -21,10 +20,19 @@ public partial class POSContext
         discount.Property(x => x.ConfigurationJson).HasMaxLength(65536);
         discount.HasIndex(x => new { x.OrganizationId, x.Coupon }).IsUnique().HasFilter("[Coupon] IS NOT NULL");
         discount.HasIndex(x => new { x.OrganizationId, x.Name, x.Id });
-        discount.ToTable("DiscountConfiguration", t => t.HasCheckConstraint("CK_DiscountConfiguration_State", "[Revision] > 0 AND [State] IN ('draft','configured','active','paused','archived') AND ISJSON([ConfigurationJson]) = 1"));
+        discount.ToTable("DiscountConfiguration", t => t.HasCheckConstraint("CK_DiscountConfiguration_State", "[Revision] > 0 AND [State] IN ('draft','configured','archived') AND ISJSON([ConfigurationJson]) = 1"));
+
+        var assignment = model.Entity<DiscountOrganizationAssignment>();
+        assignment.HasOne<DiscountConfiguration>().WithMany().HasForeignKey(x => x.DiscountId);
+        assignment.HasOne<Organization>().WithMany().HasForeignKey(x => x.OrganizationId);
+        assignment.Property(x => x.State).HasMaxLength(16);
+        assignment.Property(x => x.Revision).IsConcurrencyToken();
+        assignment.HasIndex(x => new { x.DiscountId, x.OrganizationId }).IsUnique();
+        assignment.HasIndex(x => new { x.OrganizationId, x.State, x.DiscountId });
+        assignment.ToTable("DiscountOrganizationAssignment", t => t.HasCheckConstraint("CK_DiscountOrganizationAssignment_State", "[Revision] > 0 AND [State] IN ('inactive','active')"));
 
         var version = model.Entity<DiscountConfigurationVersion>();
-        version.HasOne<DiscountConfiguration>().WithMany().HasForeignKey(x => new { x.DiscountId, x.OrganizationId }).HasPrincipalKey(x => new { x.Id, x.OrganizationId });
+        version.HasOne<DiscountConfiguration>().WithMany().HasForeignKey(x => x.DiscountId);
         version.Property(x => x.ConfigurationJson).HasMaxLength(65536);
         version.Property(x => x.State).HasMaxLength(16);
         version.HasIndex(x => new { x.DiscountId, x.Revision }).IsUnique();
@@ -46,7 +54,7 @@ public partial class POSContext
 
         var reference = model.Entity<DiscountReference>();
         reference.Property(x => x.Kind).HasMaxLength(32);
-        reference.HasOne<DiscountConfiguration>().WithMany().HasForeignKey(x => new { x.DiscountId, x.OrganizationId }).HasPrincipalKey(x => new { x.Id, x.OrganizationId });
+        reference.HasOne<DiscountConfiguration>().WithMany().HasForeignKey(x => x.DiscountId);
         reference.HasOne<DiscountExclusionPolicy>().WithMany().HasForeignKey(x => new { x.PolicyId, x.OrganizationId }).HasPrincipalKey(x => new { x.Id, x.OrganizationId });
         reference.HasOne<Product>().WithMany().HasForeignKey(x => new { x.ProductId, x.OrganizationId }).HasPrincipalKey(x => new { x.Id, x.OrganizationId });
         reference.HasOne<Category>().WithMany().HasForeignKey(x => new { x.CategoryId, x.OrganizationId }).HasPrincipalKey(x => new { x.Id, x.OrganizationId });

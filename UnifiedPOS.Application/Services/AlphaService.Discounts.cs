@@ -9,16 +9,29 @@ namespace UnifiedPOS.Application.Services;
 
 public sealed partial class AlphaService
 {
-    private async Task<Organization> DiscountOrganizationAsync(Guid organizationId, CancellationToken ct)
+    private async Task PlatformDiscountAccessAsync(CancellationToken ct)
     {
         if (!Platform) throw PosException.Forbidden();
-        await OrganizationScopeAsync(organizationId, ct);
+        await ActorAsync(ct);
         if (await uow.UserRepository.FindSessionAsync(x => x.Id == request.SessionId && x.UserId == ActorId && !x.Revoked && x.ExpiresOn > DateTime.UtcNow, ct, false) == null)
             throw new PosException(401, "Session expired or revoked.");
+    }
+    private async Task<Organization> DiscountOrganizationAsync(Guid organizationId, CancellationToken ct)
+    {
+        await PlatformDiscountAccessAsync(ct);
+        await OrganizationScopeAsync(organizationId, ct);
         return await Repository.FindAsync<Organization>(x => x.Id == organizationId, ct) ?? throw PosException.Missing();
     }
-    private async Task<DiscountConfiguration> FindDiscountAsync(Guid organizationId, Guid id, CancellationToken ct) =>
-        await Repository.FindAsync<DiscountConfiguration>(x => x.Id == id && x.OrganizationId == organizationId, ct) ?? throw PosException.Missing();
+    private async Task<DiscountConfiguration> FindDiscountAsync(Guid id, CancellationToken ct) =>
+        await Repository.FindAsync<DiscountConfiguration>(x => x.Id == id, ct) ?? throw PosException.Missing();
+    private async Task<(DiscountConfiguration Discount, DiscountOrganizationAssignment Assignment)> FindAssignedDiscountAsync(Guid organizationId, Guid id, CancellationToken ct)
+    {
+        var assignment = await Repository.FindAsync<DiscountOrganizationAssignment>(x => x.DiscountId == id && x.OrganizationId == organizationId, ct) ?? throw PosException.Missing();
+        return (await FindDiscountAsync(id, ct), assignment);
+    }
+    // Legacy clients see one lifecycle per organization: a configured template that is active for the organization reads as "active".
+    private static string EffectiveDiscountState(string discountState, string assignmentState) =>
+        discountState == DiscountEngine.ConfiguredState && assignmentState == DiscountEngine.ActiveState ? DiscountEngine.ActiveState : discountState;
     private Task<DiscountExclusionPolicy?> FindDiscountPolicyAsync(Guid organizationId, CancellationToken ct) =>
         Repository.FindAsync<DiscountExclusionPolicy>(x => x.OrganizationId == organizationId, ct);
     private static ConfigurationInput ReadDiscountConfiguration(string json) => JsonSerializer.Deserialize<ConfigurationInput>(json, JsonOptions)
@@ -42,37 +55,31 @@ public sealed partial class AlphaService
     public async Task<ResponseMessage> DiscountAsync(Guid organizationId, Guid id, CancellationToken ct)
     {
         await DiscountOrganizationAsync(organizationId, ct);
-        return ResponseMessage.Ok(await DiscountViewAsync(await FindDiscountAsync(organizationId, id, ct), ct));
+        var (row, assignment) = await FindAssignedDiscountAsync(organizationId, id, ct);
+        return ResponseMessage.Ok(await DiscountViewAsync(row, assignment.State, organizationId, ct));
     }
+
+    // Organization-owned discount (created before templates): references are enforced against the owning organization and it is assigned to it, inactive.
     public async Task<ResponseMessage> SaveDiscountAsync(Guid organizationId, Guid? id, ConfigurationInput model, long expectedRevision, string key, CancellationToken ct)
     {
         await DiscountOrganizationAsync(organizationId, ct);
         return await MutateAsync("Alpha.Discount.Save", key, new { organizationId, id, model, expectedRevision }, async () =>
         {
             var organization = await DiscountOrganizationAsync(organizationId, ct);
-            var value = DiscountValidation.Normalize(model, organization.Currency);
-            var row = id.HasValue ? await FindDiscountAsync(organizationId, id.Value, ct) : new DiscountConfiguration { OrganizationId = organizationId };
-            if (expectedRevision != (id.HasValue ? row.Revision : 0)) throw PosException.Conflict("Discount revision changed. Reload before saving.");
-            if (row.State == "archived") throw PosException.Conflict("Archived discounts are immutable.");
-            var policy = await FindDiscountPolicyAsync(organizationId, ct);
-            var references = DiscountTargeting.References(organizationId, value);
-            var catalog = await DiscountCatalogAsync(organizationId, references, ct);
-            var errors = DiscountTargeting.ReferenceErrors(value, catalog, ReadPolicyProducts(policy).ToHashSet());
-            if (errors.Count > 0) throw new FieldValidationException(errors);
-            var coupon = value.Application.Coupon;
-            if (coupon != null && await Repository.AnyAsync<DiscountConfiguration>(x => x.OrganizationId == organizationId && x.Coupon == coupon && x.Id != row.Id, ct))
-                throw DiscountValidation.Error("application.coupon", "Coupon is already reserved by another discount in this organization.");
-            row.Name = value.Name; row.Currency = organization.Currency; row.Type = DiscountValidation.TypeOf(value.Benefit);
-            // Editing an active discount takes it out of execution until it is re-activated.
-            row.State = "draft"; row.Coupon = coupon;
-            row.ConfigurationJson = JsonSerializer.Serialize(value, JsonOptions);
-            if (row.ConfigurationJson.Length > 65536) throw DiscountValidation.Error("configuration", "Configuration exceeds 65536 characters.");
-            if (id.HasValue) row.Revision = NextDiscountRevision(row.Revision); else Repository.Add(row);
-            row.ModifiedOn = DateTime.UtcNow;
-            await ReplaceDiscountReferencesAsync(organizationId, row.Id, null, references, ct);
-            AddDiscountVersion(row);
-            AuditOrganization(organizationId, id.HasValue ? "Alpha.Discount.Updated" : "Alpha.Discount.Created", row.Id);
-            return BuildDiscountView(row, value, policy, errors);
+            DiscountConfiguration? existing = null;
+            if (id.HasValue)
+            {
+                existing = await FindDiscountAsync(id.Value, ct);
+                if (existing.OrganizationId != organizationId) throw PosException.Conflict("Platform discounts are edited through the platform discount endpoints.");
+            }
+            var (row, _, policy, errors) = await ApplyDiscountConfigurationAsync(existing, organizationId, model, expectedRevision, organization.Currency, ct);
+            var assignment = await Repository.FindAsync<DiscountOrganizationAssignment>(x => x.DiscountId == row.Id && x.OrganizationId == organizationId, ct);
+            if (assignment == null)
+            {
+                assignment = new DiscountOrganizationAssignment { DiscountId = row.Id, OrganizationId = organizationId };
+                Repository.Add(assignment);
+            }
+            return await DiscountViewAsync(row, assignment.State, organizationId, ct, policy, errors);
         }, ct);
     }
     public async Task<ResponseMessage> DiscountLifecycleAsync(Guid organizationId, Guid id, LifecycleInput model, string key, CancellationToken ct)
@@ -80,39 +87,127 @@ public sealed partial class AlphaService
         await DiscountOrganizationAsync(organizationId, ct);
         return await MutateAsync("Alpha.Discount.Lifecycle", key, new { organizationId, id, model }, async () =>
         {
-            await DiscountOrganizationAsync(organizationId, ct);
-            if (model.State is not ("draft" or "configured" or DiscountEngine.ActiveState or "paused" or "archived")) throw DiscountValidation.Error("state", "Choose draft, configured, active, paused or archived. Only active discounts execute at checkout.");
-            var row = await FindDiscountAsync(organizationId, id, ct);
+            var organization = await DiscountOrganizationAsync(organizationId, ct);
+            var (row, assignment) = await FindAssignedDiscountAsync(organizationId, id, ct);
             if (model.ExpectedRevision != row.Revision) throw PosException.Conflict("Discount revision changed. Reload before changing lifecycle.");
-            if (row.State == "archived" || row.State == model.State || (model.State == "paused" && row.State is not ("configured" or DiscountEngine.ActiveState))
-                || (model.State == DiscountEngine.ActiveState && row.State is not ("configured" or "paused")))
-                throw PosException.Conflict("Lifecycle transition is not permitted.");
-            if (model.State == DiscountEngine.ActiveState)
+            var current = EffectiveDiscountState(row.State, assignment.State);
+            if (current == DiscountEngine.ArchivedState || current == model.State) throw PosException.Conflict("Lifecycle transition is not permitted.");
+            switch (model.State)
             {
-                var current = await DiscountViewAsync(row, ct);
-                var unsupported = DiscountEngine.UnsupportedFeatures(current.Configuration);
-                if (!current.Readiness.ConfigurationReady || unsupported.Count > 0)
-                    throw PosException.Conflict("Only ready configurations using executable features can be activated: " + string.Join(", ", unsupported.DefaultIfEmpty("unavailable-or-excluded-references")) + ".");
+                case DiscountEngine.ActiveState:
+                    if (current != DiscountEngine.ConfiguredState) throw PosException.Conflict("Lifecycle transition is not permitted.");
+                    await ActivateAssignmentAsync(row, assignment, organization, ct);
+                    break;
+                case "paused":
+                    // A pause is the organization's own deactivation; the template stays configured.
+                    if (current != DiscountEngine.ActiveState) throw PosException.Conflict("Lifecycle transition is not permitted.");
+                    SetAssignmentState(assignment, DiscountEngine.InactiveState, "Alpha.Discount.Deactivated");
+                    break;
+                default:
+                    // Template lifecycle is shared by every assigned organization, so only the owning organization's own discounts may change it here.
+                    if (row.OrganizationId != organizationId) throw PosException.Conflict("Platform discounts change lifecycle through the platform discount endpoints.");
+                    await ChangeTemplateStateAsync(row, model.State, ct);
+                    break;
             }
-            if (model.State == "configured")
-            {
-                var current = await DiscountViewAsync(row, ct);
-                if (!current.Readiness.ConfigurationReady) throw PosException.Conflict("Configuration has unavailable or excluded references; correct it before marking configured.");
-            }
-            row.State = model.State; row.Revision = NextDiscountRevision(row.Revision); row.ModifiedOn = DateTime.UtcNow;
-            AddDiscountVersion(row);
-            AuditOrganization(organizationId, "Alpha.Discount.LifecycleChanged", id, reason: model.State);
-            return await DiscountViewAsync(row, ct);
+            return await DiscountViewAsync(row, assignment.State, organizationId, ct);
         }, ct);
     }
     public async Task<ResponseMessage> DiscountHistoryAsync(Guid organizationId, Guid id, Pagination page, CancellationToken ct)
     {
         await DiscountOrganizationAsync(organizationId, ct);
-        await FindDiscountAsync(organizationId, id, ct);
+        await FindAssignedDiscountAsync(organizationId, id, ct);
+        return await DiscountVersionPageAsync(id, page, ct);
+    }
+    private async Task<ResponseMessage> DiscountVersionPageAsync(Guid id, Pagination page, CancellationToken ct)
+    {
         if (!string.IsNullOrEmpty(page.SearchString)) throw DiscountValidation.Error("searchString", "Version history does not support search.");
-        var versions = await Repository.DiscountVersionsAsync(organizationId, id, page, ct);
+        var versions = await Repository.DiscountVersionsAsync(id, page, ct);
         return ResponseMessage.Ok(new DataListResponse<VersionView>(versions.Items.Select(x => new VersionView(x.Revision, x.State, ReadDiscountConfiguration(x.ConfigurationJson), x.ActorId, x.CreatedOn)).ToArray(), versions.TotalCount, versions.CurrentPage, versions.PageSize));
     }
+
+    // Shared by organization-owned and platform saves. ownerOrganizationId null means a template, whose organization-specific
+    // references cannot be verified here and are validated against each organization when it is assigned or activated.
+    private async Task<(DiscountConfiguration Row, ConfigurationInput Value, DiscountExclusionPolicy? Policy, Dictionary<string, string[]> Errors)> ApplyDiscountConfigurationAsync(
+        DiscountConfiguration? existing, Guid? ownerOrganizationId, ConfigurationInput model, long expectedRevision, string currency, CancellationToken ct)
+    {
+        var value = DiscountValidation.Normalize(model, currency);
+        var row = existing ?? new DiscountConfiguration { OrganizationId = ownerOrganizationId, CreatedBy = ActorId };
+        if (expectedRevision != (existing != null ? row.Revision : 0)) throw PosException.Conflict("Discount revision changed. Reload before saving.");
+        if (row.State == DiscountEngine.ArchivedState) throw PosException.Conflict("Archived discounts are immutable.");
+        if (existing != null && row.Currency != currency && await Repository.AnyAsync<DiscountOrganizationAssignment>(x => x.DiscountId == row.Id, ct))
+            throw PosException.Conflict("Currency cannot change while the discount is assigned to organizations.");
+        DiscountExclusionPolicy? policy = null;
+        var errors = new Dictionary<string, string[]>();
+        var references = new List<DiscountReference>();
+        if (ownerOrganizationId is Guid owner)
+        {
+            policy = await FindDiscountPolicyAsync(owner, ct);
+            references = DiscountTargeting.References(owner, value);
+            errors = DiscountTargeting.ReferenceErrors(value, await DiscountCatalogAsync(owner, references, ct), ReadPolicyProducts(policy).ToHashSet());
+            if (errors.Count > 0) throw new FieldValidationException(errors);
+        }
+        var coupon = value.Application.Coupon;
+        if (coupon != null && await Repository.AnyAsync<DiscountConfiguration>(x => x.OrganizationId == ownerOrganizationId && x.Coupon == coupon && x.Id != row.Id, ct))
+            throw DiscountValidation.Error("application.coupon", "Coupon is already reserved by another discount in this scope.");
+        row.Name = value.Name; row.Currency = currency; row.Type = DiscountValidation.TypeOf(value.Benefit);
+        // Editing returns the template to draft, which takes it out of execution for every organization until it is configured again.
+        row.State = DiscountEngine.DraftState; row.Coupon = coupon;
+        row.ConfigurationJson = JsonSerializer.Serialize(value, JsonOptions);
+        if (row.ConfigurationJson.Length > 65536) throw DiscountValidation.Error("configuration", "Configuration exceeds 65536 characters.");
+        if (existing != null) row.Revision = NextDiscountRevision(row.Revision); else Repository.Add(row);
+        row.ModifiedOn = DateTime.UtcNow;
+        if (ownerOrganizationId is Guid organizationId) await ReplaceDiscountReferencesAsync(organizationId, row.Id, null, references, ct);
+        AddDiscountVersion(row);
+        AuditOrganization(ownerOrganizationId ?? OrgId, existing != null ? "Alpha.Discount.Updated" : "Alpha.Discount.Created", row.Id);
+        return (row, value, policy, errors);
+    }
+    private async Task ChangeTemplateStateAsync(DiscountConfiguration row, string state, CancellationToken ct)
+    {
+        if (row.State == DiscountEngine.ArchivedState || row.State == state) throw PosException.Conflict("Lifecycle transition is not permitted.");
+        if (state == DiscountEngine.ConfiguredState && row.OrganizationId is Guid owner)
+        {
+            var value = ReadDiscountConfiguration(row.ConfigurationJson);
+            var catalog = await DiscountCatalogAsync(owner, DiscountTargeting.References(owner, value), ct);
+            if (DiscountTargeting.ReferenceErrors(value, catalog, ReadPolicyProducts(await FindDiscountPolicyAsync(owner, ct)).ToHashSet()).Count > 0)
+                throw PosException.Conflict("Configuration has unavailable or excluded references; correct it before marking configured.");
+        }
+        row.State = state; row.Revision = NextDiscountRevision(row.Revision); row.ModifiedOn = DateTime.UtcNow;
+        AddDiscountVersion(row);
+        AuditOrganization(row.OrganizationId ?? OrgId, "Alpha.Discount.LifecycleChanged", row.Id, reason: state);
+    }
+
+    // Everything that must hold for a template to run in one organization. Re-evaluated on activation because the organization's catalog changes.
+    private async Task ValidateAssignmentTargetAsync(DiscountConfiguration row, Organization organization, CancellationToken ct)
+    {
+        if (row.State == DiscountEngine.ArchivedState) throw PosException.Conflict("Archived discounts cannot be assigned or activated.");
+        if (row.OrganizationId.HasValue && row.OrganizationId != organization.Id)
+            throw DiscountValidation.Error("organizationId", "This discount belongs to another organization and cannot be assigned to this one.");
+        if (row.Currency != organization.Currency)
+            throw DiscountValidation.Error("organizationId", $"Discount currency {row.Currency} does not match organization currency {organization.Currency}.");
+        var value = ReadDiscountConfiguration(row.ConfigurationJson);
+        var catalog = await DiscountCatalogAsync(organization.Id, DiscountTargeting.References(organization.Id, value), ct);
+        var errors = DiscountTargeting.ReferenceErrors(value, catalog, ReadPolicyProducts(await FindDiscountPolicyAsync(organization.Id, ct)).ToHashSet());
+        if (errors.Count > 0) throw new FieldValidationException(errors);
+    }
+    private async Task ActivateAssignmentAsync(DiscountConfiguration row, DiscountOrganizationAssignment assignment, Organization organization, CancellationToken ct)
+    {
+        if (assignment.State == DiscountEngine.ActiveState) throw PosException.Conflict("Discount is already active for this organization.");
+        await ValidateAssignmentTargetAsync(row, organization, ct);
+        if (row.State != DiscountEngine.ConfiguredState) throw PosException.Conflict("Only configured discounts can be activated.");
+        var unsupported = DiscountEngine.UnsupportedFeatures(ReadDiscountConfiguration(row.ConfigurationJson));
+        if (unsupported.Count > 0) throw PosException.Conflict("Only ready configurations using executable features can be activated: " + string.Join(", ", unsupported) + ".");
+        if (row.Coupon != null && await Repository.CouponInUseAsync(organization.Id, row.Coupon, row.Id, ct))
+            throw PosException.Conflict("Another active discount in this organization already uses this coupon.");
+        SetAssignmentState(assignment, DiscountEngine.ActiveState, "Alpha.Discount.Activated");
+    }
+    private void SetAssignmentState(DiscountOrganizationAssignment assignment, string state, string action)
+    {
+        assignment.State = state;
+        assignment.Revision = NextDiscountRevision(assignment.Revision);
+        assignment.ModifiedOn = DateTime.UtcNow;
+        AuditOrganization(assignment.OrganizationId, action, assignment.DiscountId);
+    }
+
     public async Task<ResponseMessage> DiscountPolicyAsync(Guid organizationId, CancellationToken ct)
     {
         await DiscountOrganizationAsync(organizationId, ct);
@@ -163,19 +258,15 @@ public sealed partial class AlphaService
         foreach (var reference in desired.Where(x => !currentIds.Contains(Identity(x))))
         { reference.DiscountId = discountId; reference.PolicyId = policyId; Repository.Add(reference); }
     }
-    private async Task<DiscountView> DiscountViewAsync(DiscountConfiguration row, CancellationToken ct)
+    private async Task<DiscountView> DiscountViewAsync(DiscountConfiguration row, string assignmentState, Guid organizationId, CancellationToken ct, DiscountExclusionPolicy? policy = null, Dictionary<string, string[]>? errors = null)
     {
         var value = ReadDiscountConfiguration(row.ConfigurationJson);
-        var policy = await FindDiscountPolicyAsync(row.OrganizationId, ct);
-        var catalog = await DiscountCatalogAsync(row.OrganizationId, DiscountTargeting.References(row.OrganizationId, value), ct);
-        var errors = DiscountTargeting.ReferenceErrors(value, catalog, ReadPolicyProducts(policy).ToHashSet());
-        return BuildDiscountView(row, value, policy, errors);
-    }
-    private static DiscountView BuildDiscountView(DiscountConfiguration row, ConfigurationInput value, DiscountExclusionPolicy? policy, Dictionary<string, string[]> errors)
-    {
+        policy ??= await FindDiscountPolicyAsync(organizationId, ct);
+        errors ??= DiscountTargeting.ReferenceErrors(value, await DiscountCatalogAsync(organizationId, DiscountTargeting.References(organizationId, value), ct), ReadPolicyProducts(policy).ToHashSet());
         var blockers = DiscountEngine.UnsupportedFeatures(value);
         if (errors.Count != 0) blockers.Add("unavailable-or-excluded-references");
-        if (row.State != DiscountEngine.ActiveState) blockers.Add("not-active");
-        return new(row.Id, row.OrganizationId, row.State, row.Revision, value, new(errors.Count == 0, blockers.Count == 0, blockers.ToArray()), policy?.Revision ?? 0, row.CreatedOn, row.ModifiedOn);
+        var state = EffectiveDiscountState(row.State, assignmentState);
+        if (state != DiscountEngine.ActiveState) blockers.Add("not-active");
+        return new(row.Id, organizationId, state, row.Revision, value, new(errors.Count == 0, blockers.Count == 0, blockers.ToArray()), policy?.Revision ?? 0, row.CreatedOn, row.ModifiedOn, row.State, assignmentState);
     }
 }

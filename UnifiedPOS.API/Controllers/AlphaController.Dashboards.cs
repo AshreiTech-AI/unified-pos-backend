@@ -38,9 +38,9 @@ public sealed partial class AlphaController
     [ProducesResponseType(typeof(Envelope<TargetView>), 200)]
     [HttpPut("organizations/{organizationId:guid}/targets")] public Task<ResponseMessage> SaveTarget(Guid organizationId, TargetInput model, [FromHeader(Name = "Idempotency-Key")] string key, CancellationToken ct) => service.SaveTargetAsync(organizationId, model, key, ct);
 
-    [EndpointDescription("Open operational exceptions derived from existing records, newest first: pending discount approvals, refunds and voids, manual stock adjustments and cash variances from the last `days` (default 7), and shifts open longer than 24 hours (kind day-close). Read-only.")]
-    [ProducesResponseType(typeof(Envelope<ExceptionItem[]>), 200)]
-    [HttpGet("organizations/{organizationId:guid}/exceptions")] public Task<ResponseMessage> Exceptions(Guid organizationId, [FromQuery] ExceptionQuery query, CancellationToken ct) => service.ExceptionsAsync(organizationId, query, ct);
+    [EndpointDescription("Open operational exceptions derived from existing records, newest first, with pagination: pending discount approvals, refunds and voids, manual stock adjustments and cash variances from the last `days` (default 7), and shifts open longer than 24 hours (kind day-close). Read-only.")]
+    [ProducesResponseType(typeof(Envelope<DataListResponse<ExceptionItem>>), 200)]
+    [HttpGet("organizations/{organizationId:guid}/exceptions")] public Task<ResponseMessage> Exceptions(Guid organizationId, [FromQuery] ExceptionQuery query, [FromQuery] Pagination page, CancellationToken ct) => service.ExceptionsAsync(organizationId, query, page, ct);
 
     [EndpointDescription("Store health: registers with online flag (heartbeat within 2 minutes), last seen and device labels, last sale time, open shifts and integration status (Thrive catalog sync reports not-integrated). Cashier 403; Manager only for the selected store.")]
     [ProducesResponseType(typeof(Envelope<StoreHealthView>), 200)]
