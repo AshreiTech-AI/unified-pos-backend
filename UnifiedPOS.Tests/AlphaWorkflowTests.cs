@@ -152,6 +152,13 @@ public partial class AlphaWorkflowTests
     }
 
     [Fact]
+    public async Task CashierCannotCreateProducts()
+    {
+        using var f = await Fixture.Create();
+        await AssertStatus(403, () => f.Service.CreateProductAsync(f.ProductInput(), Key(), default));
+    }
+
+    [Fact]
     public async Task OrganizationBoundaryAppliesToSummaryAndDetail()
     {
         using var f = await Fixture.Create(); var id = Guid.NewGuid();
@@ -178,17 +185,18 @@ public partial class AlphaWorkflowTests
     public async Task NewProductsArePendingAndExactOrSimilarDuplicatesConflict()
     {
         using var f = await Fixture.Create();
+        var admin = await f.AddActor(UserRole.Admin); var service = f.For(admin.User, admin.Session);
         var model = f.ProductInput();
-        var created = Assert.IsType<ProductView>((await f.Service.CreateProductAsync(model, Key(), default)).data);
+        var created = Assert.IsType<ProductView>((await service.CreateProductAsync(model, Key(), default)).data);
         Assert.Equal("pending", created.SyncStatus);
         Assert.Equal(f.Store.Id, created.StoreId);
         var duplicate = f.ProductInput(); duplicate.Sku = "UNIQUE"; duplicate.Barcode = "UNIQUE"; duplicate.Name = "new product";
-        await AssertStatus(409, () => f.Service.CreateProductAsync(duplicate, Key(), default));
+        await AssertStatus(409, () => service.CreateProductAsync(duplicate, Key(), default));
         var similar = f.ProductInput(); similar.Name = "New Product Large"; similar.Sku = "LARGE"; similar.Barcode = "LARGE";
-        var conflict = await Assert.ThrowsAsync<ProductConflictException>(() => f.Service.CreateProductAsync(similar, Key(), default));
+        var conflict = await Assert.ThrowsAsync<ProductConflictException>(() => service.CreateProductAsync(similar, Key(), default));
         Assert.NotNull(conflict.SimilarProducts);
         similar.ConfirmedSimilarIds = [created.Id];
-        Assert.Equal("pending", Assert.IsType<ProductView>((await f.Service.CreateProductAsync(similar, Key(), default)).data).SyncStatus);
+        Assert.Equal("pending", Assert.IsType<ProductView>((await service.CreateProductAsync(similar, Key(), default)).data).SyncStatus);
     }
 
     [Fact]

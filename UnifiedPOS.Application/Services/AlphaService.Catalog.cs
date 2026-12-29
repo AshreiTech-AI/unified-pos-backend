@@ -89,15 +89,9 @@ public sealed partial class AlphaService
 
     public Task<ResponseMessage> CreateProductAsync(ProductInput model, string key, CancellationToken ct) => MutateAsync("Alpha.Product.Create", key, model, async () =>
     {
-        Location store;
-        if (request.Role == UserRole.Cashier)
-        {
-            var actor = await ActorAsync(ct);
-            if (actor.Locations.Count != 1 || actor.Locations.Single().LocationId != model.StoreId || actor.Registers.Count == 0 || string.IsNullOrWhiteSpace(model.Barcode)) throw PosException.Forbidden();
-            if (!model.RegisterId.HasValue) throw PosException.Invalid("Register id is required for cashier quick-add.");
-            store = (await CashierRegisterAsync(model.RegisterId.Value, ct)).Store;
-        }
-        else store = await AdministrativeStoreAsync(model.StoreId, ct);
+        // Cashiers sell the catalog; they never add to it.
+        if (request.Role == UserRole.Cashier) throw PosException.Forbidden();
+        var store = await AdministrativeStoreAsync(model.StoreId, ct);
         var organizationId = store.OrganizationId;
         if (model.InitialPriceCents.HasValue && (model.InitialPriceCents < 0 || model.InitialPriceCents > 10_000_000_000L || model.InitialPriceCurrency is not ("PKR" or "USD" or "EUR" or "GBP" or "AED" or "CAD" or "AUD")))
             throw PosException.Invalid("Provide a valid initial price and supported currency.");
@@ -126,7 +120,7 @@ public sealed partial class AlphaService
         var category = await Repository.FindAsync<Category>(x => x.OrganizationId == organizationId && x.Name == categoryName, ct);
         if (category == null) { category = new Category { OrganizationId = organizationId, Name = categoryName }; Repository.Add(category); }
         var product = new Product { OrganizationId = organizationId, SubmittedAtLocationId = model.StoreId, CategoryId = category.Id, Name = name, NormalizedName = normalized,
-            Sku = sku, Barcode = barcode, Description = model.Description.Trim(), PriceCents = model.InitialPriceCents, Currency = model.InitialPriceCurrency, IsTaxable = false, MinimumAge = 0, PendingReview = request.Role == UserRole.Cashier };
+            Sku = sku, Barcode = barcode, Description = model.Description.Trim(), PriceCents = model.InitialPriceCents, Currency = model.InitialPriceCurrency, IsTaxable = false, MinimumAge = 0 };
         Repository.Add(product);
         AuditOrganization(organizationId, "Alpha.Product.CreatedPending", product.Id, model.StoreId);
         return MapProduct(product, category.Name);
