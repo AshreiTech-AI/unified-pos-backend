@@ -2,6 +2,7 @@ using Microsoft.Extensions.Logging;
 using UnifiedPOS.Application.Interfaces.HelperInterface;
 using UnifiedPOS.Application.Interfaces.RepositoryInterface;
 using UnifiedPOS.Application.Interfaces.ServiceInterface;
+using UnifiedPOS.Domain.Entities;
 using UnifiedPOS.Domain.Loyalty.Entities;
 using UnifiedPOS.Domain.Loyalty.Errors;
 using UnifiedPOS.Domain.Loyalty.Rules;
@@ -38,6 +39,10 @@ public sealed class LoyaltyRefundService(
         }
         var found = await FindSaleAsync(transactionId, ct);
         await StoreAccessAsync(found.StoreId, ct);
+        if (Guid.TryParse(found.PosRef, out var checkoutId) && await uow.AlphaRepository.AnyAsync<CheckoutDraft>(x => x.Id == checkoutId, ct))
+        {
+            throw new DomainError(ErrorCodes.ValidationError, "Points on this sale adjust automatically when it is refunded at the register.");
+        }
 
         var summary = await uow.ExecuteAsync(async () =>
         {

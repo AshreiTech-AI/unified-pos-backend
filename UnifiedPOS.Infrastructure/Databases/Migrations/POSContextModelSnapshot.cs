@@ -57,6 +57,12 @@ namespace UnifiedPOS.Infrastructure.Databases.Migrations
                     b.Property<Guid>("OrganizationId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<int>("PointsRestored")
+                        .HasColumnType("int");
+
+                    b.Property<int>("PointsReversed")
+                        .HasColumnType("int");
+
                     b.Property<string>("Reason")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -101,7 +107,7 @@ namespace UnifiedPOS.Infrastructure.Databases.Migrations
 
                     b.ToTable("AlphaRefund", null, t =>
                         {
-                            t.HasCheckConstraint("CK_AlphaRefund_Values", "[Kind] IN ('refund','void') AND [Method] IN ('cash','card-external') AND [AmountCents] > 0 AND [TaxCents] BETWEEN 0 AND [AmountCents] AND [ReceiptNumber] > 0");
+                            t.HasCheckConstraint("CK_AlphaRefund_Values", "[Kind] IN ('refund','void') AND [Method] IN ('cash','card-external') AND [AmountCents] >= 0 AND [TaxCents] BETWEEN 0 AND [AmountCents] AND [ReceiptNumber] > 0");
                         });
                 });
 

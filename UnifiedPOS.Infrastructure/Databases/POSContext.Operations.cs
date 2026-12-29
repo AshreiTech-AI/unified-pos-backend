@@ -98,7 +98,7 @@ public partial class POSContext
         refund.Property(x => x.Reason).HasMaxLength(200);
         refund.HasIndex(x => x.SaleId);
         refund.HasIndex(x => new { x.OrganizationId, x.CreatedOn });
-        refund.ToTable("AlphaRefund", t => t.HasCheckConstraint("CK_AlphaRefund_Values", "[Kind] IN ('refund','void') AND [Method] IN ('cash','card-external') AND [AmountCents] > 0 AND [TaxCents] BETWEEN 0 AND [AmountCents] AND [ReceiptNumber] > 0"));
+        refund.ToTable("AlphaRefund", t => t.HasCheckConstraint("CK_AlphaRefund_Values", "[Kind] IN ('refund','void') AND [Method] IN ('cash','card-external') AND [AmountCents] >= 0 AND [TaxCents] BETWEEN 0 AND [AmountCents] AND [ReceiptNumber] > 0"));
         var refundLine = modelBuilder.Entity<AlphaRefundLine>();
         refundLine.HasOne<AlphaRefund>().WithMany(x => x.Lines).HasForeignKey(x => x.RefundId).OnDelete(DeleteBehavior.Restrict);
         refundLine.HasOne<CheckoutDraftLine>().WithMany().HasForeignKey(x => x.SaleLineId).OnDelete(DeleteBehavior.Restrict);

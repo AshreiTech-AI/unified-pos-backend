@@ -113,6 +113,49 @@ public sealed class LoyaltyRegisterService(
         return await CommitCoreAsync(input, store, settings, ct);
     }
 
+    public async Task<(int Reversed, int Restored)> RefundWithinAsync(
+        Guid storeId, string posRef, long refundedCents, long nowCents, long wholeCents, CancellationToken ct)
+    {
+        var transaction = await uow.LoyaltySalesRepository.FindSaleAsync(
+            t => t.OrganizationId == OrgId && t.StoreId == storeId && t.PosRef == posRef, ct);
+        if (transaction is not { CustomerId: { } customerId, Status: TransactionStatus.Completed } || wholeCents <= 0)
+        {
+            return (0, 0);
+        }
+
+        // Cumulative shares, so several partial refunds add up to exactly the sale's points.
+        var after = refundedCents + nowCents;
+        int Share(int points) => (int)(points * after / wholeCents - points * refundedCents / wholeCents);
+        var restore = Share(transaction.PointsRedeemed);
+        var reverse = Share(transaction.PointsEarned);
+        var settings = await settingsService.GetAsync(OrgId, ct);
+        var now = clock.GetUtcNow();
+        var entry = new EntryContext(LedgerEntryType.Reversal, TransactionId: transaction.Id, Reason: "Sale refunded", CreatedBy: ActorId);
+
+        if (restore > 0)
+        {
+            var earliest = await uow.LoyaltyAdminRepository.EarliestRedeemedExpiryAsync(transaction.Id, ct);
+            ledger.CreditNewLot(customerId, restore, PointLotSource.Restore, transaction.Id,
+                RefundCalculator.RestoreExpiresAt(earliest ?? now, now, settings.RefundRestoreMinDays, settings.TimeZone), entry);
+            await uow.SaveChangesAsync(ct);
+        }
+        var reversed = 0;
+        if (reverse > 0)
+        {
+            var earnLotId = await uow.LoyaltySalesRepository.FindEarnLotIdAsync(transaction.Id, ct);
+            // Points already spent elsewhere cannot be taken back; the balance never goes negative.
+            reversed = (await ledger.DebitAsync(customerId, reverse, entry, earnLotId, ct)).Allocated;
+        }
+        if (after >= wholeCents)
+        {
+            transaction.Status = TransactionStatus.Voided;
+            transaction.VoidedAt = now;
+            transaction.VoidedBy = ActorId;
+        }
+        Audit("loyalty.transaction.refund", transaction.Id, transaction.StoreId, $"restored {restore}, reversed {reversed}");
+        return (reversed, restore);
+    }
+
     /// <summary>
     /// BR-V01: puts the redeemed points back (into their original lots while those are still valid, otherwise into a
     /// new lot per BR-V04), then reverses the earned points, taking from the sale's own lot first. A reversal larger
@@ -123,6 +166,10 @@ public sealed class LoyaltyRegisterService(
         var found = await uow.LoyaltySalesRepository.FindSaleAsync(t => t.Id == transactionId && t.OrganizationId == OrgId, ct, tracked: false)
             ?? throw new DomainError(ErrorCodes.NotFound, "Sale not found.");
         await StoreAccessAsync(found.StoreId, ct);
+        if (await IsCheckoutSaleAsync(found.PosRef, ct))
+        {
+            throw new DomainError(ErrorCodes.ValidationError, "Refund or void this sale at the register; its points adjust with it.");
+        }
         var settings = await settingsService.GetAsync(OrgId, ct);
 
         var result = await uow.ExecuteAsync(() => VoidCoreAsync(transactionId, settings, ct), ct);
@@ -231,6 +278,9 @@ public sealed class LoyaltyRegisterService(
         }
         return new SaleResult(transaction, balance, Replayed: false);
     }
+
+    private async Task<bool> IsCheckoutSaleAsync(string posRef, CancellationToken ct) =>
+        Guid.TryParse(posRef, out var saleId) && await uow.AlphaRepository.AnyAsync<CheckoutDraft>(x => x.Id == saleId, ct);
 
     private async Task<VoidResult> VoidCoreAsync(Guid transactionId, ProgramSettingsSnapshot settings, CancellationToken ct)
     {

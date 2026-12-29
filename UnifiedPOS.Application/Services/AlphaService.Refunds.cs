@@ -24,7 +24,7 @@ public sealed partial class AlphaService
             ?? throw PosException.Missing();
         var sale = await Repository.FindDraftAsync(match.Id, ct) ?? throw PosException.Missing();
         var refunds = await RefundsWithLinesAsync(sale.Id, ct);
-        return ResponseMessage.Ok(BuildSaleRefunds(sale, refunds, RefundedQuantities(refunds)));
+        return ResponseMessage.Ok(BuildSaleRefunds(sale, refunds, RefundedQuantities(refunds)) with { AwaitingApproval = await AwaitingApprovalAsync(sale.Id, ct) });
     }
 
     public async Task<ResponseMessage> SaleRefundsAsync(Guid saleId, CancellationToken ct)
@@ -32,8 +32,11 @@ public sealed partial class AlphaService
         var sale = await DraftAsync(saleId, false, ct);
         if (!sale.CompletedOn.HasValue) throw PosException.Conflict("Only completed sales have refunds.");
         var refunds = await RefundsWithLinesAsync(saleId, ct);
-        return ResponseMessage.Ok(BuildSaleRefunds(sale, refunds, RefundedQuantities(refunds)));
+        return ResponseMessage.Ok(BuildSaleRefunds(sale, refunds, RefundedQuantities(refunds)) with { AwaitingApproval = await AwaitingApprovalAsync(saleId, ct) });
     }
+
+    private Task<bool> AwaitingApprovalAsync(Guid saleId, CancellationToken ct) =>
+        Repository.AnyAsync<AlphaRefundRequest>(x => x.SaleId == saleId && x.Status == PendingRequest, ct);
 
     public Task<ResponseMessage> RefundSaleAsync(Guid saleId, RefundInput model, string key, CancellationToken ct) => MutateAsync("Alpha.Sale.Refund", key, new { saleId, model }, async () =>
     {
@@ -51,6 +54,8 @@ public sealed partial class AlphaService
         var refunds = await RefundsWithLinesAsync(sale.Id, ct);
         if (refunds.Any(x => x.Kind == VoidKind)) throw PosException.Conflict("This sale was voided.");
         if (refunds.Count != model.ExpectedRevision) throw PosException.Conflict("Refunds changed since you loaded this sale. Reload before refunding.");
+        // Once a cashier has raised a problem with a receipt, only an approval can refund it.
+        if (await AwaitingApprovalAsync(sale.Id, ct)) throw PosException.Conflict("This receipt is waiting for a manager to approve its refund request.");
         return await RecordRequestedRefundAsync(new(sale, store, refunds, RefundedQuantities(refunds)), model, ct);
     }, ct);
 
@@ -123,7 +128,9 @@ public sealed partial class AlphaService
         // Discounts and tax are returned in proportion to the refunded share of the gross; the final refund takes the remainder so totals reconcile exactly.
         var amount = completesSale ? sale.TotalCents - refundedAmount : Proportion(sale.TotalCents, part, gross);
         var tax = completesSale ? sale.TaxAmountCents - refundedTax : Proportion(sale.TaxAmountCents, part, gross);
-        if (amount <= 0) throw PosException.Conflict("Nothing remains to refund on these lines.");
+        // A sale paid fully with points has no money to give back, only points.
+        if (amount < 0 || (amount == 0 && sale.PointsRedeemed == 0)) throw PosException.Conflict("Nothing remains to refund on these lines.");
+        var refundedGross = sale.Lines.Aggregate(0L, (sum, x) => checked(sum + checked(x.UnitPriceCents * context.RefundedQuantities.GetValueOrDefault(x.Id))));
 
         var counter = await Repository.FindAsync<StoreReceiptCounter>(x => x.StoreId == sale.StoreId, ct);
         if (counter == null) { counter = new StoreReceiptCounter { StoreId = sale.StoreId }; Repository.Add(counter); }
@@ -143,6 +150,8 @@ public sealed partial class AlphaService
             refund.Lines.Add(new AlphaRefundLine { RefundId = refund.Id, SaleLineId = line.Id, ProductId = line.ProductId, CategoryId = categories.GetValueOrDefault(line.ProductId),
                 Name = line.Name, Sku = line.Sku, Quantity = quantity, AmountCents = lineAmount });
         }
+        if (loyalty != null)
+            (refund.PointsReversed, refund.PointsRestored) = await loyalty.RefundWithinAsync(sale.StoreId, sale.Id.ToString(), refundedGross, part, gross, ct);
         Repository.Add(refund);
         await PostReturnStockAsync(sale, kind, requested, dispositions, ct);
         Audit(kind == VoidKind ? "Alpha.Sale.Voided" : "Alpha.Sale.Refunded", refund.Id, sale.StoreId);
@@ -181,5 +190,5 @@ public sealed partial class AlphaService
     private static RefundLineView MapRefundLine(AlphaRefundLine x) => new(x.SaleLineId, x.ProductId, x.Name, x.Sku, x.Quantity, x.AmountCents);
 
     private static RefundView MapRefund(AlphaRefund x) => new(x.Id, x.SaleId, x.Kind, x.Currency, x.AmountCents, x.TaxCents, x.Method, x.ShiftId, x.ReceiptNumber,
-        x.Reason, x.ActorId, x.CreatedOn, x.Lines.Select(MapRefundLine).ToArray());
+        x.Reason, x.ActorId, x.CreatedOn, x.Lines.Select(MapRefundLine).ToArray(), x.PointsReversed, x.PointsRestored);
 }

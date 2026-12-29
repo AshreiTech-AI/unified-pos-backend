@@ -11,6 +11,11 @@ namespace UnifiedPOS.Application.Interfaces.ServiceInterface
 
         /// <summary>Records a sale inside the caller's transaction, so it commits or rolls back with the POS sale.</summary>
         Task<SaleResult> RecordWithinAsync(CommitSaleInput input, CancellationToken ct);
+        /// <summary>
+        /// Takes back earned and gives back redeemed points for the refunded share of a POS sale, inside the caller's
+        /// transaction. Amounts are shelf-price totals: already refunded, refunded now, and the whole sale.
+        /// </summary>
+        Task<(int Reversed, int Restored)> RefundWithinAsync(Guid storeId, string posRef, long refundedCents, long nowCents, long wholeCents, CancellationToken ct);
         Task<VoidResult> VoidAsync(Guid transactionId, CancellationToken ct);
 
         /// <summary>A store's sales on one local date (today if omitted), newest first; the caller's own store when none is given.</summary>

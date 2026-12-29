@@ -85,10 +85,10 @@ public static class OperationsDTO
     }
     public record RefundLineView(Guid SaleLineId, Guid ProductId, string Name, string Sku, int Quantity, long AmountCents);
     public record RefundView(Guid Id, Guid SaleId, string Kind, string Currency, long AmountCents, long TaxCents, string Method, Guid? ShiftId, long ReceiptNumber,
-        string Reason, Guid ActorId, DateTime CreatedAt, RefundLineView[] Lines);
+        string Reason, Guid ActorId, DateTime CreatedAt, RefundLineView[] Lines, int PointsReversed = 0, int PointsRestored = 0);
     public record RefundableLineView(Guid LineId, Guid ProductId, string Name, string Sku, int SoldQuantity, int RefundedQuantity, int RefundableQuantity);
     public record SaleRefundsView(Guid SaleId, string Currency, long TotalCents, long RefundedCents, long RefundableCents, long Revision, bool Voided,
-        RefundableLineView[] Lines, RefundView[] Refunds);
+        RefundableLineView[] Lines, RefundView[] Refunds, bool AwaitingApproval = false);
     public record RefundReceiptView(Guid RefundId, string Kind, long ReceiptNumber, Guid SaleId, long? SaleReceiptNumber, ReceiptStoreView Store, DateTime CreatedAt,
         string TimeZoneId, string Currency, RefundLineView[] Lines, long AmountCents, long TaxCents, string Method, string Reason, string Notice);
     public record CurrencyTotals(string Currency, int SalesCount, long TotalCents, long TaxCents, long CashCents, long CardCents);

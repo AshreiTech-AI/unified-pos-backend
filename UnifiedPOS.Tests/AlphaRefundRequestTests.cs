@@ -49,8 +49,12 @@ public partial class AlphaWorkflowTests
         var manager = await SelectedManagerAsync(f);
         await AssertStatus(409, () => manager.RejectRefundRequestAsync(created.Id, new() { ExpectedRevision = 9, Note = "No fault found" }, Key(), default));
 
-        // The cashier refunds one unit directly, so approving two is no longer possible.
-        await f.Service.RefundReceiptSaleAsync(f.Store.Id, receipt, new() { ExpectedRevision = 0, Lines = [new() { LineId = lineId, Quantity = 1 }], Reason = "Changed mind", Method = AlphaService.CashTender }, Key(), default);
+        var direct = new UnifiedPOS.Application.DTOs.OperationsDTO.RefundInput { ExpectedRevision = 0, Lines = [new() { LineId = lineId, Quantity = 1 }], Reason = "Changed mind", Method = AlphaService.CashTender };
+        // While approval is pending the cashier cannot refund the receipt themselves.
+        await AssertStatus(409, () => f.Service.RefundReceiptSaleAsync(f.Store.Id, receipt, direct, Key(), default));
+        // The manager refunds one unit on the sale, so approving two is no longer possible.
+        var saleId = (await f.Context.Set<CheckoutDraft>().SingleAsync()).Id;
+        await manager.RefundSaleAsync(saleId, direct, Key(), default);
         await AssertStatus(400, () => manager.ApproveRefundRequestAsync(created.Id, new() { ExpectedRevision = 1 }, Key(), default));
 
         var rejected = Assert.IsType<RefundRequestView>((await manager.RejectRefundRequestAsync(created.Id, new() { ExpectedRevision = 1, Note = "Already refunded" }, Key(), default)).data);

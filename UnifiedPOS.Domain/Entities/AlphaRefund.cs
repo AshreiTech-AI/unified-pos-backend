@@ -3,6 +3,9 @@ namespace UnifiedPOS.Domain.Entities;
 // A refund or void of a completed alpha sale. Immutable once written; the sale itself is never modified.
 public class AlphaRefund : Entity
 {
+    // Loyalty points taken back and given back by this refund.
+    public int PointsReversed { get; set; }
+    public int PointsRestored { get; set; }
     public Guid OrganizationId { get; set; }
     public Guid StoreId { get; set; }
     public Guid RegisterId { get; set; }

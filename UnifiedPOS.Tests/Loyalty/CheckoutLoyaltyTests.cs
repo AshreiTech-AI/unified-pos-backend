@@ -10,6 +10,7 @@ using UnifiedPOS.Domain.Enums;
 using UnifiedPOS.Domain.Loyalty.Entities;
 using UnifiedPOS.Domain.Loyalty.Errors;
 using static UnifiedPOS.Application.DTOs.AlphaDTO;
+using static UnifiedPOS.Application.DTOs.OperationsDTO;
 
 namespace UnifiedPOS.Tests.Loyalty;
 
@@ -20,22 +21,35 @@ public class CheckoutLoyaltyTests
 
     private sealed record Till(LoyaltyHarness H, AlphaService Pos, Location Store, Register Register, Product Product, Guid MemberId) : IDisposable
     {
-        public DraftInput Cart(int redeem = 0) => new()
+        public DraftInput Cart(int redeem = 0, int quantity = 1) => new()
         {
             RegisterId = Register.Id, Currency = "USD", CustomerId = MemberId, RedeemPoints = redeem,
-            Lines = [new() { ProductId = Product.Id, Quantity = 1 }],
+            Lines = [new() { ProductId = Product.Id, Quantity = quantity }],
         };
 
         /// <summary>Quotes, saves and completes one sale, paying the total in cash.</summary>
-        public async Task<DraftView> SellAsync(int redeem = 0)
+        public async Task<DraftView> SellAsync(int redeem = 0, int quantity = 1)
         {
             var id = Guid.NewGuid();
-            var quote = Assert.IsType<QuoteView>((await Pos.QuoteDraftAsync(id, Cart(redeem), Key(), default)).data);
-            var cart = Cart(redeem);
+            var quote = Assert.IsType<QuoteView>((await Pos.QuoteDraftAsync(id, Cart(redeem, quantity), Key(), default)).data);
+            var cart = Cart(redeem, quantity);
             cart.QuoteId = quote.QuoteId;
             cart.PlannedCashCents = quote.TotalCents;
             await Pos.SaveDraftAsync(id, cart, Key(), default);
             return Assert.IsType<DraftView>((await Pos.CompleteDraftAsync(id, new() { ExpectedRevision = 1 }, Key(), default)).data);
+        }
+
+        /// <summary>The cashier refunds some of a receipt.</summary>
+        public async Task<RefundView> RefundAsync(DraftView sale, int quantity)
+        {
+            H.Context.ChangeTracker.Clear();
+            var found = Assert.IsType<SaleRefundsView>((await Pos.RefundableReceiptAsync(Store.Id, sale.ReceiptNumber!.Value, default)).data);
+            var input = new RefundInput
+            {
+                ExpectedRevision = found.Revision, Reason = "Changed mind", Method = "cash",
+                Lines = [new() { LineId = found.Lines[0].LineId, Quantity = quantity, Disposition = "restock" }],
+            };
+            return Assert.IsType<RefundView>((await Pos.RefundReceiptSaleAsync(Store.Id, sale.ReceiptNumber!.Value, input, Key(), default)).data);
         }
 
         public Task<int> BalanceAsync() => H.Context.Set<LedgerEntry>().Where(x => x.CustomerId == MemberId).SumAsync(x => x.Points);
@@ -100,5 +114,49 @@ public class CheckoutLoyaltyTests
         var error = await Assert.ThrowsAsync<DomainError>(() => till.Pos.QuoteDraftAsync(Guid.NewGuid(), till.Cart(redeem: 500), Key(), default));
 
         Assert.Equal(ErrorCodes.InsufficientPoints, error.Code);
+    }
+
+    [Fact]
+    public async Task Partial_refunds_take_back_earned_points_in_proportion()
+    {
+        using var till = await OpenAsync();
+        var sale = await till.SellAsync(quantity: 2);
+
+        var first = await till.RefundAsync(sale, 1);
+        var second = await till.RefundAsync(sale, 1);
+
+        Assert.Equal(100, first.PointsReversed);
+        Assert.Equal(100, second.PointsReversed);
+        Assert.Equal(0, await till.BalanceAsync());
+    }
+
+    [Fact]
+    public async Task A_refund_gives_back_the_points_that_were_used()
+    {
+        using var till = await OpenAsync();
+        await till.SellAsync();
+        var sale = await till.SellAsync(redeem: 100);
+
+        var refund = await till.RefundAsync(sale, 1);
+
+        Assert.Equal(Price - 100, refund.AmountCents);
+        Assert.Equal(100, refund.PointsRestored);
+        Assert.Equal(99, refund.PointsReversed);
+        Assert.Equal(100, await till.BalanceAsync());
+    }
+
+    [Fact]
+    public async Task A_receipt_waiting_for_approval_cannot_be_refunded_directly()
+    {
+        using var till = await OpenAsync();
+        var sale = await till.SellAsync();
+        till.H.Context.ChangeTracker.Clear();
+        var found = Assert.IsType<SaleRefundsView>((await till.Pos.RefundableReceiptAsync(till.Store.Id, sale.ReceiptNumber!.Value, default)).data);
+        await till.Pos.RequestRefundAsync(till.Store.Id, sale.ReceiptNumber!.Value,
+            new() { Issue = "Box is damaged", Method = "cash", Lines = [new() { LineId = found.Lines[0].LineId, Quantity = 1 }] }, Key(), default);
+
+        var error = await Assert.ThrowsAsync<PosException>(() => till.RefundAsync(sale, 1));
+
+        Assert.Equal(409, error.StatusCode);
     }
 }
