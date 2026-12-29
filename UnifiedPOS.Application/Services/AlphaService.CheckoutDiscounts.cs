@@ -72,7 +72,7 @@ public sealed partial class AlphaService
         var applied = new List<AppliedDiscount>();
         var configured = await ConfiguredDiscountAsync(model, store, lines, coupon, ct);
         if (configured != null) applied.Add(configured);
-        if (model.ManualDiscount != null) applied.Add(await CashierDiscountAsync(draftId, model, gross - (configured?.AmountCents ?? 0), gross, ct));
+        if (model.ManualDiscount != null) applied.Add(CashierDiscount(model, gross - (configured?.AmountCents ?? 0)));
         return applied.Count == 0 ? DiscountOutcome.None : new([.. applied]);
     }
 
@@ -108,7 +108,7 @@ public sealed partial class AlphaService
         return new(best.Row.Id, best.Row.Revision, best.Row.Name, explicitSource ?? AutomaticDiscountSource, best.Saving, null, null);
     }
 
-    private async Task<AppliedDiscount> CashierDiscountAsync(Guid draftId, QuoteInput model, long remaining, long gross, CancellationToken ct)
+    private AppliedDiscount CashierDiscount(QuoteInput model, long remaining)
     {
         if (request.Role != UserRole.Cashier) throw PosException.Forbidden();
         var manual = model.ManualDiscount!;
@@ -119,17 +119,8 @@ public sealed partial class AlphaService
         var amount = manual.AmountCents ?? DiscountEngine.Share(remaining, manual.BasisPoints!.Value);
         if (amount < 1 || amount > remaining) throw PosException.Invalid("Manual discount must be positive and cannot exceed the remaining sale amount.");
 
-        var effective = DiscountEngine.BasisPointsOf(amount, gross);
-        var organization = await Repository.FindAsync<Organization>(x => x.Id == OrgId, ct) ?? throw PosException.Missing();
-        if (effective <= organization.CashierManualDiscountLimitBasisPoints)
-            return new(null, null, CashierDiscountName, CashierDiscountSource, amount, reason, null);
-        if (manual.ApprovalId is not Guid approvalId)
-            throw new PosException(403, "Manual discount exceeds the cashier limit; a manager approval is required.");
-        var approval = await Repository.FindAsync<DiscountApproval>(x => x.Id == approvalId && x.OrganizationId == OrgId && x.DraftId == draftId && x.RegisterId == model.RegisterId, ct)
-            ?? throw PosException.Invalid("Approval does not belong to this draft and register.");
-        if (approval.UsedOn.HasValue || approval.ExpiresOn <= DateTime.UtcNow) throw PosException.Conflict("Approval has expired or was already used. Ask a manager to approve again.");
-        if (effective > approval.MaxBasisPoints) throw new PosException(403, "Manual discount exceeds the approved limit.");
-        return new(null, null, CashierDiscountName, CashierDiscountSource, amount, reason, approval.Id);
+        // Cashiers have no discount limit: no manager approval is asked for, and any approvalId is ignored.
+        return new(null, null, CashierDiscountName, CashierDiscountSource, amount, reason, null);
     }
 
     private void ReplaceDraftDiscounts(CheckoutDraft draft, DiscountOutcome outcome)

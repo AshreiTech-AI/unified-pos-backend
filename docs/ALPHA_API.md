@@ -1180,7 +1180,7 @@ One configured discount applies per sale. An explicit `couponCode` (case-insensi
 
 **Manual cashier discount.** `manualDiscount: {amountCents | basisPoints, reason, approvalId?}` on quote and save, for Cashier only.
 - It applies after the configured discount and can't exceed the remaining amount.
-- If its share of the gross is above the organization's `cashierManualDiscountLimitBasisPoints` (default 0, so every manual discount needs approval), it requires `approvalId` (403 without it).
+- There is no cashier discount limit (removed 2026-12-29): no manager approval is needed and any `approvalId` is ignored. The `discount-settings` and `discount-approvals` routes below still respond but no longer affect checkout.
 
 | Route | PlatformAdmin | Owner/Admin | Manager | Cashier |
 |---|---|---|---|---|

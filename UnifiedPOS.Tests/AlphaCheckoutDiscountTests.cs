@@ -84,45 +84,19 @@ public partial class AlphaWorkflowTests
     }
 
     [Fact]
-    public async Task ManualDiscountNeedsReasonAndManagerApprovalAboveCashierLimit()
+    public async Task CashierGivesAnyManualDiscountWithoutApproval()
     {
         using var f = await Fixture.Create();
-        var input = f.Input(); input.ManualDiscount = new() { AmountCents = 50, Reason = "Damaged box" };
-        await AssertStatus(403, () => f.Service.QuoteDraftAsync(Guid.NewGuid(), input, Key(), default));
-        input.ManualDiscount = new() { AmountCents = 50, BasisPoints = 100, Reason = "Damaged box" };
+        var input = f.Input(); input.ManualDiscount = new() { AmountCents = 50, BasisPoints = 100, Reason = "Damaged box" };
+        await AssertStatus(400, () => f.Service.QuoteDraftAsync(Guid.NewGuid(), input, Key(), default));
+        input.ManualDiscount = new() { AmountCents = 251, Reason = "Damaged box" };
         await AssertStatus(400, () => f.Service.QuoteDraftAsync(Guid.NewGuid(), input, Key(), default));
 
-        var id = Guid.NewGuid();
-        var manager = await SelectedManagerAsync(f);
-        await AssertStatus(403, () => f.Service.ApproveDiscountAsync(id, new() { RegisterId = f.Register.Id, MaxBasisPoints = 1000, Reason = "Damaged" }, Key(), default));
-        var approval = Assert.IsType<DiscountApprovalView>((await manager.ApproveDiscountAsync(id, new() { RegisterId = f.Register.Id, MaxBasisPoints = 1000, Reason = "Damaged" }, Key(), default)).data);
-        input.ManualDiscount = new() { AmountCents = 50, Reason = "Damaged box", ApprovalId = approval.ApprovalId };
-        await AssertStatus(403, () => f.Service.QuoteDraftAsync(id, input, Key(), default));
-        input.ManualDiscount.AmountCents = 25;
-        var quote = Assert.IsType<QuoteView>((await f.Service.QuoteDraftAsync(id, input, Key(), default)).data);
-        input.QuoteId = quote.QuoteId; input.PlannedCashCents = 225; input.PlannedCardCents = 0;
-        await f.Service.SaveDraftAsync(id, input, Key(), default);
-        var completed = Assert.IsType<DraftView>((await f.Service.CompleteDraftAsync(id, Tenders(new TenderInput { Method = AlphaService.CashTender, AmountCents = 225, CashReceivedCents = 225 }), Key(), default)).data);
-        Assert.Equal(("Damaged box", AlphaService.CashierDiscountSource), (Assert.Single(completed.Discounts!).Reason, completed.Discounts![0].Source));
-        Assert.NotNull((await f.Context.Set<DiscountApproval>().SingleAsync()).UsedOn);
-    }
-
-    [Fact]
-    public async Task OwnerLimitLetsCashierDiscountWithoutApprovalAndPlatformCannotChangeIt()
-    {
-        using var f = await Fixture.Create();
-        var org = f.Actor.OrganizationId;
-        var owner = await f.AddActor(UserRole.Owner);
-        var ownerService = f.For(owner.User, owner.Session);
-        var platform = await f.AddActor(UserRole.PlatformAdmin, true);
-        await AssertStatus(403, () => f.For(platform.User, platform.Session).SaveDiscountSettingsAsync(org, new() { CashierManualDiscountLimitBasisPoints = 500 }, Key(), default));
-        await AssertStatus(409, () => ownerService.SaveDiscountSettingsAsync(org, new() { CashierManualDiscountLimitBasisPoints = 500, ExpectedRevision = 3 }, Key(), default));
-        var settings = Assert.IsType<DiscountSettingsView>((await ownerService.SaveDiscountSettingsAsync(org, new() { CashierManualDiscountLimitBasisPoints = 500 }, Key(), default)).data);
-        Assert.Equal(1, settings.Revision);
-
-        var input = f.Input(); input.ManualDiscount = new() { BasisPoints = 400, Reason = "Loyal customer" };
-        var quote = Assert.IsType<QuoteView>((await f.Service.QuoteDraftAsync(Guid.NewGuid(), input, Key(), default)).data);
-        Assert.Equal((10L, 240L), (quote.DiscountCents, quote.TotalCents));
+        input.ManualDiscount = new() { AmountCents = 250, Reason = "Damaged box" };
+        var (id, quote) = await QuotedSaveAsync(f, input);
+        Assert.Equal((250L, 0L), (quote.DiscountCents, quote.TotalCents));
+        var draft = await f.Context.Set<CheckoutDraft>().Include(x => x.Discounts).SingleAsync(x => x.Id == id);
+        Assert.Equal(("Damaged box", AlphaService.CashierDiscountSource), (Assert.Single(draft.Discounts).Reason, draft.Discounts.Single().Source));
     }
 
     [Fact]
