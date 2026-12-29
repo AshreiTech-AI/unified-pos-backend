@@ -57,6 +57,7 @@ public partial class POSContext
         modelBuilder.Entity<CheckoutDraft>().HasIndex(x => x.ShiftId);
         modelBuilder.Entity<CheckoutDraft>().HasIndex(x => new { x.StoreId, x.ReceiptNumber }).IsUnique().HasFilter("[ReceiptNumber] IS NOT NULL");
         modelBuilder.Entity<CheckoutDraft>().HasIndex(x => new { x.OrganizationId, x.CompletedOn });
+        modelBuilder.Entity<CheckoutDraft>().HasIndex(x => x.ExchangeRefundId);
         var stockMovement = modelBuilder.Entity<StockMovement>();
         stockMovement.HasOne<Location>().WithMany().HasForeignKey(x => new { x.StoreId, x.OrganizationId }).HasPrincipalKey(x => new { x.Id, x.OrganizationId });
         stockMovement.HasOne<Product>().WithMany().HasForeignKey(x => x.ProductId);

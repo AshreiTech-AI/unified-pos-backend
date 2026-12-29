@@ -89,6 +89,10 @@ public static class OperationsDTO
     public record RefundableLineView(Guid LineId, Guid ProductId, string Name, string Sku, int SoldQuantity, int RefundedQuantity, int RefundableQuantity);
     public record SaleRefundsView(Guid SaleId, string Currency, long TotalCents, long RefundedCents, long RefundableCents, long Revision, bool Voided,
         RefundableLineView[] Lines, RefundView[] Refunds, bool AwaitingApproval = false);
+    // One recorded refund or void, with the sale that replaced it when it was an exchange.
+    public record RefundListItemView(Guid Id, string Kind, Guid StoreId, string StoreName, Guid SaleId, long? SaleReceiptNumber, long ReceiptNumber,
+        string Currency, long AmountCents, string Method, string Reason, string RecordedByName, string? CustomerName, DateTime CreatedAt,
+        int PointsReversed, int PointsRestored, string[] Items, Guid? ExchangeSaleId, long? ExchangeReceiptNumber, long? ExchangeTotalCents, string[] ExchangeItems);
     public record RefundReceiptView(Guid RefundId, string Kind, long ReceiptNumber, Guid SaleId, long? SaleReceiptNumber, ReceiptStoreView Store, DateTime CreatedAt,
         string TimeZoneId, string Currency, RefundLineView[] Lines, long AmountCents, long TaxCents, string Method, string Reason, string Notice);
     public record CurrencyTotals(string Currency, int SalesCount, long TotalCents, long TaxCents, long CashCents, long CardCents);

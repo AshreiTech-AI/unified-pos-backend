@@ -32,6 +32,7 @@ public interface IAlphaRepository
     Task<List<Guid>> LoyaltyMemberIdsAsync(Guid[] customerIds, CancellationToken ct);
     Task<DataListResponse<UnifiedPOS.Application.DTOs.CatalogAdditionsDTO.WarehouseStockView>> WarehouseStockAsync(Guid organizationId, string? search, Pagination page, CancellationToken ct);
     Task<DataListResponse<UnifiedPOS.Application.DTOs.CatalogAdditionsDTO.TransferView>> TransfersAsync(Guid organizationId, Guid? storeId, Pagination page, CancellationToken ct);
+    Task<DataListResponse<UnifiedPOS.Application.DTOs.OperationsDTO.RefundListItemView>> RefundListAsync(Guid organizationId, Guid? storeId, DateTime? from, DateTime? to, bool exchangesOnly, Pagination page, CancellationToken ct);
     Task<DataListResponse<UnifiedPOS.Application.DTOs.RefundRequestDTO.RefundRequestRecord>> RefundRequestsAsync(Guid organizationId, Guid? storeId, Guid? requestedById, string? status, Pagination page, CancellationToken ct);
     Task<CheckoutDraft?> FindDraftAsync(Guid id, CancellationToken ct);
     Task<List<TResult>> ListAsync<T, TResult>(Expression<Func<T, bool>> filter, Expression<Func<T, TResult>> select, int take, CancellationToken ct) where T : Entity;

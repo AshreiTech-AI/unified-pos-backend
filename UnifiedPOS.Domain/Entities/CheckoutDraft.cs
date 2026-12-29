@@ -3,6 +3,8 @@ namespace UnifiedPOS.Domain.Entities;
 // Separate from inventory-backed legacy carts: this records local entered-price estimates.
 public class CheckoutDraft : Entity
 {
+    // Set when this sale replaces items refunded from an earlier one.
+    public Guid? ExchangeRefundId { get; set; }
     // Loyalty: points used on this sale, and points it earned once completed.
     public int PointsRedeemed { get; set; }
     public int PointsEarned { get; set; }

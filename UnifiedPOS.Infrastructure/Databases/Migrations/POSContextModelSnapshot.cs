@@ -643,6 +643,9 @@ namespace UnifiedPOS.Infrastructure.Databases.Migrations
                     b.Property<long>("DiscountCents")
                         .HasColumnType("bigint");
 
+                    b.Property<Guid?>("ExchangeRefundId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<int>("LineCount")
                         .HasColumnType("int");
 
@@ -722,6 +725,8 @@ namespace UnifiedPOS.Infrastructure.Databases.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("CustomerId");
+
+                    b.HasIndex("ExchangeRefundId");
 
                     b.HasIndex("ShiftId");
 

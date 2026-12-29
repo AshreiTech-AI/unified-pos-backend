@@ -15379,6 +15379,28 @@
         }
       }
     },
+    "/api/v1/alpha/organizations/{organizationId}/refunds": {
+      "get": {
+        "tags": [
+          "Alpha"
+        ],
+        "description": "Recorded refunds and voids, newest first, with the replacement sale of an exchange. Owner/Admin and PlatformAdmin see the organization, Manager the selected store.",
+        "parameters": [
+          { "name": "organizationId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } },
+          { "name": "storeId", "in": "query", "schema": { "type": "string", "format": "uuid" } },
+          { "name": "from", "in": "query", "schema": { "type": "string", "format": "date-time" } },
+          { "name": "to", "in": "query", "schema": { "type": "string", "format": "date-time" } },
+          { "name": "exchangesOnly", "in": "query", "schema": { "type": "boolean" } },
+          { "name": "currentPage", "in": "query", "schema": { "type": "integer", "format": "int32" } },
+          { "name": "pageSize", "in": "query", "schema": { "type": "integer", "format": "int32" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/v1/alpha/organizations/{organizationId}/refund-requests": {
       "get": {
         "tags": [

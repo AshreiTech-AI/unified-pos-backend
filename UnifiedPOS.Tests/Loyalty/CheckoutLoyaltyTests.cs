@@ -52,6 +52,17 @@ public class CheckoutLoyaltyTests
             return Assert.IsType<RefundView>((await Pos.RefundReceiptSaleAsync(Store.Id, sale.ReceiptNumber!.Value, input, Key(), default)).data);
         }
 
+        /// <summary>Rings up the replacement items for a refund.</summary>
+        public async Task<DraftView> ExchangeAsync(Guid refundId)
+        {
+            var id = Guid.NewGuid();
+            var quote = Assert.IsType<QuoteView>((await Pos.QuoteDraftAsync(id, Cart(), Key(), default)).data);
+            var cart = Cart();
+            cart.QuoteId = quote.QuoteId; cart.PlannedCashCents = quote.TotalCents; cart.ExchangeRefundId = refundId;
+            await Pos.SaveDraftAsync(id, cart, Key(), default);
+            return Assert.IsType<DraftView>((await Pos.CompleteDraftAsync(id, new() { ExpectedRevision = 1 }, Key(), default)).data);
+        }
+
         public Task<int> BalanceAsync() => H.Context.Set<LedgerEntry>().Where(x => x.CustomerId == MemberId).SumAsync(x => x.Points);
         public void Dispose() => H.Dispose();
     }
@@ -158,5 +169,19 @@ public class CheckoutLoyaltyTests
         var error = await Assert.ThrowsAsync<PosException>(() => till.RefundAsync(sale, 1));
 
         Assert.Equal(409, error.StatusCode);
+    }
+
+    [Fact]
+    public async Task An_exchange_links_the_refund_to_the_replacement_sale_once()
+    {
+        using var till = await OpenAsync();
+        var sale = await till.SellAsync();
+        var refund = await till.RefundAsync(sale, 1);
+
+        var replacement = await till.ExchangeAsync(refund.Id);
+        var again = await Assert.ThrowsAsync<PosException>(() => till.ExchangeAsync(refund.Id));
+
+        Assert.Equal(refund.Id, replacement.ExchangeRefundId);
+        Assert.Equal(409, again.StatusCode);
     }
 }

@@ -23,6 +23,10 @@ public sealed partial class AlphaController
     [HttpPost("stores/{storeId:guid}/receipts/{receiptNumber:long}/refund-requests")]
     public Task<ResponseMessage> RequestRefund(Guid storeId, long receiptNumber, RefundRequestInput model, [FromHeader(Name = "Idempotency-Key")] string key, CancellationToken ct) => service.RequestRefundAsync(storeId, receiptNumber, model, key, ct);
 
+    [HttpGet("organizations/{organizationId:guid}/refunds")]
+    [ProducesResponseType(typeof(Envelope<DataListResponse<UnifiedPOS.Application.DTOs.OperationsDTO.RefundListItemView>>), 200)]
+    public Task<ResponseMessage> RefundList(Guid organizationId, [FromQuery] Guid? storeId, [FromQuery] DateTime? from, [FromQuery] DateTime? to, [FromQuery] bool exchangesOnly, [FromQuery] Pagination page, CancellationToken ct) => service.RefundListAsync(organizationId, storeId, from, to, exchangesOnly, page, ct);
+
     [EndpointDescription("Refund approval requests, newest first. Owner/Admin and PlatformAdmin (read only) see the organization, Manager the selected store, Cashier only their own.")]
     [ProducesResponseType(typeof(Envelope<DataListResponse<RefundRequestView>>), 200)]
     [HttpGet("organizations/{organizationId:guid}/refund-requests")]
