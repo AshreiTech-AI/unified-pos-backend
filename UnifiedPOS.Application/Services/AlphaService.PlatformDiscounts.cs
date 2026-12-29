@@ -34,6 +34,7 @@ public sealed partial class AlphaService
             if (id.HasValue)
             {
                 existing = await FindDiscountAsync(id.Value, ct);
+                if (existing.TemplateDeletedOn.HasValue) throw PosException.Conflict("This template was deleted and can no longer be changed.");
                 if (existing.OrganizationId.HasValue) throw PosException.Conflict("This discount belongs to one organization; edit it through the organization discount endpoints.");
             }
             var (row, _, _, _) = await ApplyDiscountConfigurationAsync(existing, null, model, expectedRevision, currency, ct);
@@ -48,8 +49,24 @@ public sealed partial class AlphaService
         {
             await PlatformDiscountAccessAsync(ct);
             var row = await FindDiscountAsync(id, ct);
+            if (row.TemplateDeletedOn.HasValue) throw PosException.Conflict("This template was deleted and can no longer be changed.");
             if (model.ExpectedRevision != row.Revision) throw PosException.Conflict("Discount revision changed. Reload before changing lifecycle.");
             await ChangeTemplateStateAsync(row, model.State, ct);
+            return await PlatformDiscountViewAsync(row, ct);
+        }, ct);
+    }
+
+    // Only the template list loses it: assignments, their state and checkout behaviour are untouched.
+    public async Task<ResponseMessage> DeletePlatformDiscountAsync(Guid id, string key, CancellationToken ct)
+    {
+        await PlatformDiscountAccessAsync(ct);
+        return await MutateAsync("Alpha.PlatformDiscount.Delete", key, new { id }, async () =>
+        {
+            await PlatformDiscountAccessAsync(ct);
+            var row = await FindDiscountAsync(id, ct);
+            if (row.TemplateDeletedOn.HasValue) throw PosException.Conflict("This template is already deleted.");
+            row.TemplateDeletedOn = row.ModifiedOn = DateTime.UtcNow;
+            AuditOrganization(row.OrganizationId ?? OrgId, "Alpha.Discount.TemplateDeleted", row.Id);
             return await PlatformDiscountViewAsync(row, ct);
         }, ct);
     }
@@ -77,6 +94,7 @@ public sealed partial class AlphaService
         {
             await AuthorizeDiscountAssignmentAsync(organizationId, ct);
             var row = await FindDiscountAsync(id, ct);
+            if (row.TemplateDeletedOn.HasValue) throw PosException.Conflict("This template was deleted and can no longer be assigned.");
             var organization = await Repository.FindAsync<Organization>(x => x.Id == organizationId, ct) ?? throw PosException.Missing();
             await ValidateAssignmentTargetAsync(row, organization, ct);
             if (await Repository.AnyAsync<DiscountOrganizationAssignment>(x => x.DiscountId == id && x.OrganizationId == organizationId, ct))
@@ -155,6 +173,6 @@ public sealed partial class AlphaService
         }
         if (row.State != DiscountEngine.ConfiguredState) blockers.Add("not-configured");
         return new(row.Id, row.Name, value.Description, row.Type, row.Currency, row.State, row.Revision, row.OrganizationId, value,
-            new(referencesReady, blockers.Count == 0, blockers.ToArray()), row.CreatedBy, row.CreatedOn, row.ModifiedOn);
+            new(referencesReady, blockers.Count == 0, blockers.ToArray()), row.CreatedBy, row.CreatedOn, row.ModifiedOn, row.TemplateDeletedOn.HasValue);
     }
 }

@@ -81,6 +81,30 @@ public partial class AlphaWorkflowTests
     }
 
     [Fact]
+    public async Task DeletedTemplatesLeaveTheListButStayWithAssignedOrganizations()
+    {
+        using var f = await Fixture.Create(); var actor = await f.AddActor(UserRole.PlatformAdmin, true); var platform = f.For(actor.User, actor.Session);
+        var org = f.Actor.OrganizationId;
+        var (other, _, _) = await AddOrganizationAsync(f, "B");
+        var template = await CreateTemplateAsync(platform);
+        await AssignAsync(platform, template.Id, org);
+        await platform.ActivateDiscountAsync(org, template.Id, Key(), default);
+
+        var owner = await f.AddActor(UserRole.Owner);
+        await AssertDiscountStatus(403, () => f.For(owner.User, owner.Session).DeletePlatformDiscountAsync(template.Id, Key(), default));
+        var deleted = DiscountData<PlatformDiscountView>(await platform.DeletePlatformDiscountAsync(template.Id, Key(), default));
+        Assert.True(deleted.TemplateDeleted);
+
+        Assert.DoesNotContain(DiscountData<DataListResponse<PlatformDiscountSummary>>(await platform.PlatformDiscountsAsync(new(), default)).Items, x => x.Id == template.Id);
+        var kept = Assert.Single(DiscountData<DataListResponse<DiscountSummary>>(await platform.DiscountsAsync(org, new(), default)).Items);
+        Assert.Equal((template.Id, "active"), (kept.Id, kept.AssignmentState));
+        await AssertDiscountStatus(409, () => platform.AssignDiscountAsync(template.Id, new() { OrganizationId = other.Id }, Key(), default));
+        await AssertDiscountStatus(409, () => platform.DeletePlatformDiscountAsync(template.Id, Key(), default));
+        await AssertDiscountStatus(409, () => platform.SavePlatformDiscountAsync(template.Id, Template("Changed"), deleted.Revision, Key(), default));
+        await platform.DeactivateDiscountAsync(org, template.Id, Key(), default);
+    }
+
+    [Fact]
     public async Task AssignmentRejectsDuplicatesArchivedCurrencyMismatchForeignReferencesAndOwnedDiscounts()
     {
         using var f = await Fixture.Create(); var actor = await f.AddActor(UserRole.PlatformAdmin, true); var platform = f.For(actor.User, actor.Session);
@@ -289,7 +313,7 @@ public partial class AlphaWorkflowTests
         var empty = DiscountData<DataListResponse<PlatformDiscountSummary>>(await platform.PlatformDiscountsAsync(new DiscountTemplatePagination { IsAllRecord = true, SearchString = "missing" }, default));
         Assert.Equal((0, 1, 0), (empty.TotalCount, empty.CurrentPage, empty.PageSize));
         var beta = Assert.Single(DiscountData<DataListResponse<PlatformDiscountSummary>>(await platform.PlatformDiscountsAsync(new() { SearchString = "bet" }, default)).Items);
-        Assert.Equal((2, 1), (beta.AssignedOrganizations, beta.ActiveOrganizations)); Assert.Null(beta.OwnerOrganizationId);
+        Assert.Null(beta.OwnerOrganizationId);
         var organizations = DiscountData<DataListResponse<AssignmentView>>(await platform.DiscountAssignmentsAsync(second.Id, new() { PageSize = 1, CurrentPage = 2 }, default));
         Assert.Equal((2, 1), (organizations.TotalCount, organizations.Items.Count));
         await AssertDiscountStatus(404, () => platform.DiscountAssignmentsAsync(Guid.NewGuid(), new(), default));

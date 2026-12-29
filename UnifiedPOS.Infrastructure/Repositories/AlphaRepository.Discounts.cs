@@ -27,14 +27,12 @@ public sealed partial class AlphaRepository
     public async Task<DataListResponse<PlatformDiscountSummary>> PlatformDiscountDirectoryAsync(Pagination page, CancellationToken ct)
     {
         var search = page.SearchString?.ToUpperInvariant();
-        var query = context.Set<DiscountConfiguration>().AsNoTracking().Where(x => search == null || x.Name.ToUpper().Contains(search));
+        var query = context.Set<DiscountConfiguration>().AsNoTracking().Where(x => x.TemplateDeletedOn == null && (search == null || x.Name.ToUpper().Contains(search)));
         var count = await query.CountAsync(ct);
-        var assignments = context.Set<DiscountOrganizationAssignment>().AsNoTracking();
         var all = page is DiscountTemplatePagination { IsAllRecord: true };
         var ordered = query.OrderBy(x => x.Name.ToUpper()).ThenBy(x => x.Name).ThenBy(x => x.Id).AsQueryable();
         if (!all) ordered = ordered.Skip((page.CurrentPage - 1) * page.PageSize).Take(page.PageSize);
-        var items = await ordered.Select(x => new PlatformDiscountSummary(x.Id, x.Name, x.Type, x.Currency, x.State, x.Revision, x.OrganizationId,
-                assignments.Count(a => a.DiscountId == x.Id), assignments.Count(a => a.DiscountId == x.Id && a.State == DiscountEngine.ActiveState), x.CreatedOn, x.ModifiedOn)).ToListAsync(ct);
+        var items = await ordered.Select(x => new PlatformDiscountSummary(x.Id, x.Name, x.Type, x.Currency, x.State, x.Revision, x.OrganizationId, x.CreatedOn, x.ModifiedOn)).ToListAsync(ct);
         return all ? new(items, items.Count, 1, items.Count) : new(items, count, page.CurrentPage, page.PageSize);
     }
     public async Task<DataListResponse<AssignmentView>> DiscountAssignmentsAsync(Guid discountId, Pagination page, CancellationToken ct)

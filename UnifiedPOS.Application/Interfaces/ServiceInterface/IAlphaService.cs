@@ -20,6 +20,7 @@ public interface IAlphaService
     Task<ResponseMessage> PlatformDiscountHistoryAsync(Guid id, Pagination page, CancellationToken ct);
     Task<ResponseMessage> DiscountAssignmentsAsync(Guid id, Pagination page, CancellationToken ct);
     Task<ResponseMessage> AssignDiscountAsync(Guid id, Discount.DiscountAssignmentInput model, string key, CancellationToken ct);
+    Task<ResponseMessage> DeletePlatformDiscountAsync(Guid id, string key, CancellationToken ct);
     Task<ResponseMessage> UnassignDiscountAsync(Guid id, Guid organizationId, string key, CancellationToken ct);
     Task<ResponseMessage> ActivateDiscountAsync(Guid organizationId, Guid id, string key, CancellationToken ct);
     Task<ResponseMessage> DeactivateDiscountAsync(Guid organizationId, Guid id, string key, CancellationToken ct);

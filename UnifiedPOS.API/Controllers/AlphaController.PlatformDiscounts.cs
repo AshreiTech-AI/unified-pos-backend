@@ -10,7 +10,7 @@ public sealed partial class AlphaController
 {
     [Authorize(Roles = "PlatformAdmin,Owner,Admin")]
     [HttpGet("platform/discounts")]
-    [EndpointDescription("Platform discount templates with per-template assigned/active organization counts. Standard pagination and case-insensitive name search; isAllRecord=true returns all matches. Includes archived templates. PlatformAdmin and organization Owner/Admin may list.")]
+    [EndpointDescription("Platform discount templates; deleted ones are not listed. Standard pagination and case-insensitive name search; isAllRecord=true returns all matches. Includes archived templates. PlatformAdmin and organization Owner/Admin may list.")]
     [ProducesResponseType(typeof(Envelope<DataListResponse<PlatformDiscountSummary>>), 200)]
     public Task<ResponseMessage> PlatformDiscounts([FromQuery] DiscountTemplatePagination page, CancellationToken ct) => service.PlatformDiscountsAsync(page, ct);
 
@@ -32,6 +32,12 @@ public sealed partial class AlphaController
     [EndpointDescription("Replace the complete configuration with expectedRevision. Saving returns the template to draft, which stops it executing in every organization until it is configured again. Archived templates cannot change; currency cannot change while assigned.")]
     [ProducesResponseType(typeof(Envelope<PlatformDiscountView>), 200)]
     public Task<ResponseMessage> UpdatePlatformDiscount(Guid discountId, UpdateInput model, [FromHeader(Name = "Idempotency-Key")] string key, CancellationToken ct) => service.SavePlatformDiscountAsync(discountId, model.Configuration, model.ExpectedRevision, key, ct);
+
+    [Authorize(Roles = "PlatformAdmin")]
+    [HttpDelete("platform/discounts/{discountId:guid}")]
+    [EndpointDescription("Delete a template from the template list. Organizations that already have it keep their assignment and it keeps working for them; it cannot be edited or assigned again. Requires UUID Idempotency-Key.")]
+    [ProducesResponseType(typeof(Envelope<PlatformDiscountView>), 200)]
+    public Task<ResponseMessage> DeletePlatformDiscount(Guid discountId, [FromHeader(Name = "Idempotency-Key")] string key, CancellationToken ct) => service.DeletePlatformDiscountAsync(discountId, key, ct);
 
     [Authorize(Roles = "PlatformAdmin")]
     [HttpPost("platform/discounts/{discountId:guid}/lifecycle")]

@@ -260,8 +260,8 @@ public static class DiscountDTO
     public record DiscountSummary(Guid Id, Guid OrganizationId, string Name, string Type, string Currency, string State, long Revision, bool Executable, string DiscountState, string AssignmentState, bool Owned);
     public record DiscountView(Guid Id, Guid OrganizationId, string State, long Revision, ConfigurationInput Configuration, Readiness Readiness, long GlobalExclusionRevision, DateTime CreatedAt, DateTime UpdatedAt, string DiscountState, string AssignmentState);
     // Platform-level template views. OwnerOrganizationId is set only for discounts that predate templates.
-    public record PlatformDiscountSummary(Guid Id, string Name, string Type, string Currency, string State, long Revision, Guid? OwnerOrganizationId, int AssignedOrganizations, int ActiveOrganizations, DateTime CreatedAt, DateTime UpdatedAt);
-    public record PlatformDiscountView(Guid Id, string Name, string Description, string Type, string Currency, string State, long Revision, Guid? OwnerOrganizationId, ConfigurationInput Configuration, Readiness Readiness, Guid? CreatedBy, DateTime CreatedAt, DateTime UpdatedAt);
+    public record PlatformDiscountSummary(Guid Id, string Name, string Type, string Currency, string State, long Revision, Guid? OwnerOrganizationId, DateTime CreatedAt, DateTime UpdatedAt);
+    public record PlatformDiscountView(Guid Id, string Name, string Description, string Type, string Currency, string State, long Revision, Guid? OwnerOrganizationId, ConfigurationInput Configuration, Readiness Readiness, Guid? CreatedBy, DateTime CreatedAt, DateTime UpdatedAt, bool TemplateDeleted);
     public record AssignmentView(Guid DiscountId, Guid OrganizationId, string OrganizationName, string AssignmentState, string DiscountState, string Currency, DateTime CreatedAt, DateTime UpdatedAt);
     public record VersionView(long Revision, string State, ConfigurationInput Configuration, Guid ActorId, DateTime CreatedAt);
     public record PolicyView(Guid OrganizationId, long Revision, Guid[] ProductIds);

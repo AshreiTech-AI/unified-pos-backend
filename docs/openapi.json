@@ -7,7 +7,7 @@
   },
   "servers": [
     {
-      "url": "/"
+      "url": "http://localhost:57990/"
     }
   ],
   "paths": {
@@ -21,7 +21,7 @@
             "description": "OK"
           }
         },
-        "security": []
+        "security": [ ]
       }
     },
     "/api/v1/loyalty/admin/settings": {
@@ -794,7 +794,7 @@
           "204": {
             "description": "No Content",
             "content": {
-              "application/json": {}
+              "application/json": { }
             }
           }
         }
@@ -12022,7 +12022,7 @@
         "tags": [
           "Alpha"
         ],
-        "description": "Platform discount templates with per-template assigned/active organization counts. Standard pagination and case-insensitive name search; isAllRecord=true returns all matches. Includes archived templates. PlatformAdmin and organization Owner/Admin may list.",
+        "description": "Platform discount templates; deleted ones are not listed. Standard pagination and case-insensitive name search; isAllRecord=true returns all matches. Includes archived templates. PlatformAdmin and organization Owner/Admin may list.",
         "parameters": [
           {
             "name": "IsAllRecord",
@@ -12352,6 +12352,92 @@
           },
           "required": true
         },
+        "responses": {
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeOfPlatformDiscountView"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Alpha"
+        ],
+        "description": "Delete a template from the template list. Organizations that already have it keep their assignment and it keeps working for them; it cannot be edited or assigned again. Requires UUID Idempotency-Key.",
+        "parameters": [
+          {
+            "name": "discountId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "400": {
             "description": "Bad Request",
@@ -16055,7 +16141,7 @@
             }
           }
         },
-        "security": []
+        "security": [ ]
       }
     },
     "/api/v1/auth/refresh": {
@@ -16095,7 +16181,7 @@
             }
           }
         },
-        "security": []
+        "security": [ ]
       }
     },
     "/api/v1/auth/logout": {
@@ -23170,7 +23256,7 @@
           }
         }
       },
-      "JsonElement": {},
+      "JsonElement": { },
       "LedgerCheckResponse": {
         "required": [
           "ok",
@@ -24062,8 +24148,6 @@
           "state",
           "revision",
           "ownerOrganizationId",
-          "assignedOrganizations",
-          "activeOrganizations",
           "createdAt",
           "updatedAt"
         ],
@@ -24096,14 +24180,6 @@
             ],
             "format": "uuid"
           },
-          "assignedOrganizations": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "activeOrganizations": {
-            "type": "integer",
-            "format": "int32"
-          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
@@ -24128,7 +24204,8 @@
           "readiness",
           "createdBy",
           "createdAt",
-          "updatedAt"
+          "updatedAt",
+          "templateDeleted"
         ],
         "type": "object",
         "properties": {
@@ -24182,6 +24259,9 @@
           "updatedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "templateDeleted": {
+            "type": "boolean"
           }
         }
       },
@@ -27481,7 +27561,7 @@
           "success": {
             "type": "boolean"
           },
-          "data": {},
+          "data": { },
           "message": {
             "type": "string"
           }
@@ -30110,7 +30190,7 @@
   },
   "security": [
     {
-      "Bearer": []
+      "Bearer": [ ]
     }
   ],
   "tags": [

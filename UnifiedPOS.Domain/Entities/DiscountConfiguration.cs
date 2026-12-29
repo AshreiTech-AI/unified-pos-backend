@@ -14,4 +14,6 @@ public sealed class DiscountConfiguration : Entity
     public string? Coupon { get; set; }
     public string ConfigurationJson { get; set; } = "";
     public Guid? CreatedBy { get; set; }
+    // Removed from the template list; organizations that already have it keep it.
+    public DateTime? TemplateDeletedOn { get; set; }
 }

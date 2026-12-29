@@ -65,11 +65,12 @@ Enums retain existing numeric JSON encoding. JWT role claims/token response cons
 | POST `/organizations/{org}/accounts` | AccountInput | AccountView; Platform creates Owner/Admin/Manager/Cashier (roles 0–3); org admin creates Manager/Cashier; selected-store Manager creates Cashier |
 | PUT `/accounts/{id}/assignments` | AssignmentInput | AccountView; same role boundaries; replacement is atomic and revokes sessions |
 | PUT `/stores/{store}/registers/{register}/cashiers` | `{cashierIds: UUID[]}` | `{registerId,cashierIds}`; Platform target store, own-organization Owner/Admin or selected-store Manager; atomically replaces this register's cashiers without removing their other registers |
-| GET `/platform/discounts` | pagination/search | PlatformAdmin: discount templates with `assignedOrganizations`/`activeOrganizations` counts, all states |
+| GET `/platform/discounts` | pagination/search | PlatformAdmin: discount templates, all states; deleted templates are not listed. No organization counts (removed 2026-12-29) |
 | POST `/platform/discounts` | ConfigurationInput (`currency` required) | PlatformAdmin: Draft template, revision 1, no organization; `Idempotency-Key` |
 | GET `/platform/discounts/{id}` | — | PlatformAdmin: PlatformDiscountView (template state, readiness/blockers, `ownerOrganizationId`, `createdBy`) |
 | PUT `/platform/discounts/{id}` | `{expectedRevision,configuration}` | PlatformAdmin full replacement; returns template to Draft; next revision |
 | POST `/platform/discounts/{id}/lifecycle` | `{expectedRevision,state}` | PlatformAdmin: draft/configured/archived (template-wide) |
+| DELETE `/platform/discounts/{id}` | — | PlatformAdmin: removes the template from the list; assigned organizations keep it and it keeps working for them. It cannot be edited or assigned again (409). `PlatformDiscountView.templateDeleted` is true; `Idempotency-Key` |
 | GET `/platform/discounts/{id}/versions` | pagination, no search | PlatformAdmin immutable snapshots, descending revision |
 | GET `/platform/discounts/{id}/organizations` | pagination/search by organization name | PlatformAdmin: AssignmentView per organization |
 | POST `/platform/discounts/{id}/organizations` | `{organizationId}` | PlatformAdmin: AssignmentView, starts `inactive`; 409 duplicate/archived, 400 currency mismatch or foreign references |

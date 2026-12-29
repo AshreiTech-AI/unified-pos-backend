@@ -1169,6 +1169,9 @@ namespace UnifiedPOS.Infrastructure.Databases.Migrations
                         .HasMaxLength(16)
                         .HasColumnType("nvarchar(16)");
 
+                    b.Property<DateTime?>("TemplateDeletedOn")
+                        .HasColumnType("datetime2");
+
                     b.Property<string>("Type")
                         .IsRequired()
                         .HasMaxLength(32)
