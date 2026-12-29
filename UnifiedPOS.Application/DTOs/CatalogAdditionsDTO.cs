@@ -4,6 +4,7 @@ namespace UnifiedPOS.Application.DTOs;
 
 public static class CatalogAdditionsDTO
 {
+    public record BulkDeleteView(int Deleted, int Kept);
     public class CategoryInput
     {
         [Required, StringLength(100)] public string Name { get; set; } = "";

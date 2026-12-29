@@ -172,7 +172,11 @@ namespace UnifiedPOS.Infrastructure.Databases
             foreach (var entry in ChangeTracker.Entries<CashShift>().Where(e => e.State is EntityState.Modified or EntityState.Deleted))
                 if (entry.State == EntityState.Deleted || entry.OriginalValues.GetValue<DateTime?>(nameof(CashShift.ClosedOn)).HasValue)
                     throw new InvalidOperationException("Closed cash shifts are immutable.");
-            if (ChangeTracker.Entries<Entity>().Any(e => e.State == EntityState.Deleted && e.Entity is StockMovement or CashMovement or StoreDayClose or StoreDayCloseTotal or AlphaRefund or AlphaRefundLine))
+            // A stock ledger entry may only be removed together with its product, which is never one that was sold.
+            var removedProducts = ChangeTracker.Entries<Product>().Where(e => e.State == EntityState.Deleted).Select(e => e.Entity.Id).ToHashSet();
+            if (ChangeTracker.Entries<StockMovement>().Any(e => e.State == EntityState.Deleted && !removedProducts.Contains(e.Entity.ProductId)))
+                throw new InvalidOperationException("Stock movements are immutable.");
+            if (ChangeTracker.Entries<Entity>().Any(e => e.State == EntityState.Deleted && e.Entity is CashMovement or StoreDayClose or StoreDayCloseTotal or AlphaRefund or AlphaRefundLine))
                 throw new InvalidOperationException("Cash movements and day closes are immutable.");
             foreach (var entry in ChangeTracker.Entries<CheckoutTender>().Where(e => e.State is EntityState.Added or EntityState.Deleted))
             {

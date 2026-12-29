@@ -17,10 +17,11 @@ public sealed partial class AlphaRepository
     public Task<List<T>> TrackedListAsync<T>(Expression<Func<T, bool>> filter, CancellationToken ct) where T : Entity => context.Set<T>().Where(filter).ToListAsync(ct);
 
     // Every sellable organization product, left-joined to this store's stock row; products without a row are "untracked".
-    public async Task<DataListResponse<StockView>> StockAsync(Guid organizationId, Guid storeId, string? search, bool lowStockOnly, Pagination page, CancellationToken ct)
+    public async Task<DataListResponse<StockView>> StockAsync(Guid organizationId, Guid storeId, string? search, bool lowStockOnly, Pagination page, CancellationToken ct, Guid[]? productIds = null)
     {
         var products = context.Set<Product>().AsNoTracking().Where(p => p.OrganizationId == organizationId && p.MergedIntoId == null && p.MinimumAge == 0 && !p.HasVariants &&
             (search == null || p.Name.Contains(search) || p.Sku.Contains(search) || p.Barcode == search));
+        if (productIds is { Length: > 0 }) products = products.Where(p => productIds.Contains(p.Id));
         var rows = from p in products
                    join s in context.Set<StoreStock>().AsNoTracking().Where(s => s.LocationId == storeId) on p.Id equals s.ProductId into stock
                    from s in stock.DefaultIfEmpty()

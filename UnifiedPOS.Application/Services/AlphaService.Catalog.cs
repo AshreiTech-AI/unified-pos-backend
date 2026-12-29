@@ -33,7 +33,7 @@ public sealed partial class AlphaService
         return ResponseMessage.Ok(await Repository.CategoriesAsync(organizationId, page, ct));
     }
 
-    public async Task<ResponseMessage> ProductsAsync(Guid organizationId, Guid? storeId, string status, Pagination page, CancellationToken ct)
+    public async Task<ResponseMessage> ProductsAsync(Guid organizationId, Guid? storeId, string status, Pagination page, CancellationToken ct, bool sellableOnly = false, Guid? parentId = null)
     {
         await OrganizationScopeAsync(organizationId, ct);
         if (storeId.HasValue) await StoreScopeAsync(organizationId, storeId.Value, false, ct);
@@ -49,7 +49,7 @@ public sealed partial class AlphaService
         var all = status == "all";
         // Ordered by name so a product stays beside its variants across pages.
         return ResponseMessage.Ok(await Repository.PageOrderedAsync<Product, ProductView>(x => x.OrganizationId == organizationId && x.MergedIntoId == null &&
-            (!storeId.HasValue || x.SubmittedAtLocationId == storeId) && (all || (synced ? x.SyncedOn != null : x.SyncedOn == null)) &&
+            (!storeId.HasValue || x.SubmittedAtLocationId == storeId) && (!sellableOnly || !x.HasVariants) && (parentId == null || x.ParentProductId == parentId) && (all || (synced ? x.SyncedOn != null : x.SyncedOn == null)) &&
             (page.SearchString == null || x.Name.Contains(page.SearchString) || x.Sku.Contains(page.SearchString) || x.Barcode == page.SearchString),
             x => new ProductView(x.Id, x.OrganizationId, x.SubmittedAtLocationId, x.Name, x.Sku, x.Barcode, x.Category.Name, x.Description, x.SyncedOn == null ? "pending" : "synced", x.CreatedOn, x.PendingReview ? "pending" : x.ReviewedOn != null && x.ReviewedBy != null ? (x.IsActive ? "approved" : "rejected") : "not-required", x.PriceCents, x.Currency, x.Revision, x.IsActive, null, null, x.ParentProductId, x.HasVariants, x.VariantAttributesJson), x => x.Name, page, ct));
     }
@@ -135,17 +135,9 @@ public sealed partial class AlphaService
         await OrganizationScopeAsync(product.OrganizationId, ct);
         if (product.SubmittedAtLocationId.HasValue) await StoreScopeAsync(product.OrganizationId, product.SubmittedAtLocationId.Value, true, ct);
         if (product.SyncedOn.HasValue) throw PosException.Conflict("Only Pending products can be deleted.");
-        if (product.HasVariants)
-        {
-            foreach (var variant in await Repository.TrackedListAsync<Product>(x => x.ParentProductId == id, ct))
-            {
-                if (variant.SyncedOn.HasValue || await Repository.HasDependenciesAsync("product", variant.Id, ct))
-                    throw PosException.Conflict("A variant of this product has stock, sales or other records and cannot be deleted.");
-                Repository.Remove(variant);
-            }
-        }
-        else if (await Repository.HasDependenciesAsync("product", id, ct)) throw PosException.Conflict("Product has dependent records and cannot be deleted.");
-        Repository.Remove(product);
+        var family = await Repository.TrackedListAsync<Product>(x => x.Id == id || x.ParentProductId == id || x.MergedIntoId == id, ct);
+        if ((await RemoveUnusedProductsAsync(family, ct)).Count != family.Count)
+            throw PosException.Conflict("This product has been used in a sale, cart or discount, so it stays. Set it to inactive to stop selling it.");
         AuditOrganization(product.OrganizationId, "Alpha.Product.Deleted", id, product.SubmittedAtLocationId);
         return null;
     }, ct);

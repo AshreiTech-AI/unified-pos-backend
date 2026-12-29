@@ -41,7 +41,9 @@ public interface IAlphaRepository
     Task<List<CurrencyTotals>> CompletedTotalsAsync(Expression<Func<CheckoutDraft, bool>> filter, CancellationToken ct);
     Task<DataListResponse<AuditEventView>> AuditEventsAsync(Expression<Func<AuditEvent, bool>> filter, Pagination page, CancellationToken ct);
     Task<List<T>> TrackedListAsync<T>(Expression<Func<T, bool>> filter, CancellationToken ct) where T : Entity;
-    Task<DataListResponse<StockView>> StockAsync(Guid organizationId, Guid storeId, string? search, bool lowStockOnly, Pagination page, CancellationToken ct);
+    Task<DataListResponse<StockView>> StockAsync(Guid organizationId, Guid storeId, string? search, bool lowStockOnly, Pagination page, CancellationToken ct, Guid[]? productIds = null);
+    Task<HashSet<Guid>> UsedProductIdsAsync(Guid[] productIds, CancellationToken ct);
+    Task<HashSet<Guid>> UsedCategoryIdsAsync(Guid organizationId, CancellationToken ct);
     Task<StockCounts> StockCountsAsync(Guid organizationId, Guid? storeId, CancellationToken ct);
     Task<List<SalesBucket>> SalesBucketsAsync(ReportScope scope, string grouping, CancellationToken ct);
     Task<List<RefundBucket>> RefundBucketsAsync(ReportScope scope, string grouping, CancellationToken ct);

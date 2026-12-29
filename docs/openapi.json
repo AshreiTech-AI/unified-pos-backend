@@ -21,7 +21,7 @@
             "description": "OK"
           }
         },
-        "security": [ ]
+        "security": []
       }
     },
     "/api/v1/loyalty/admin/settings": {
@@ -794,7 +794,7 @@
           "204": {
             "description": "No Content",
             "content": {
-              "application/json": { }
+              "application/json": {}
             }
           }
         }
@@ -1471,7 +1471,7 @@
         "tags": [
           "Alpha"
         ],
-        "description": "Organization audit events, newest first. Owner/Admin: whole organization; Manager: selected store only; PlatformAdmin: read-only; Cashier: 403. Filters: from/to (UTC, half-open), storeId, actorId, entityId, action prefix. Events carry identifiers and short reasons only—never credentials or operation payloads.",
+        "description": "Organization audit events, newest first. Owner/Admin: whole organization; Manager: selected store only; PlatformAdmin: read-only; Cashier: 403. Filters: from/to (UTC, half-open), storeId, actorId, entityId, action prefix. Events carry identifiers and short reasons only\u2014never credentials or operation payloads.",
         "parameters": [
           {
             "name": "organizationId",
@@ -2054,6 +2054,182 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/alpha/organizations/{organizationId}/products/delete-all": {
+      "post": {
+        "tags": [
+          "Alpha"
+        ],
+        "description": "Delete every product never sold, carted or discounted, with its stock records and store prices; the rest are kept and counted. PlatformAdmin or Owner/Admin.",
+        "parameters": [
+          {
+            "name": "organizationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeOfBulkDeleteView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/alpha/organizations/{organizationId}/categories/delete-all": {
+      "post": {
+        "tags": [
+          "Alpha"
+        ],
+        "description": "Delete every category no product or discount uses; the rest are kept and counted. PlatformAdmin or Owner/Admin.",
+        "parameters": [
+          {
+            "name": "organizationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeOfBulkDeleteView"
                 }
               }
             }
@@ -5306,6 +5482,22 @@
               "maxLength": 100,
               "minLength": 0,
               "type": "string"
+            }
+          },
+          {
+            "name": "sellableOnly",
+            "in": "query",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          },
+          {
+            "name": "parentId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
             }
           }
         ],
@@ -9533,6 +9725,17 @@
             }
           },
           {
+            "name": "ProductIds",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          },
+          {
             "name": "CurrentPage",
             "in": "query",
             "schema": {
@@ -10275,7 +10478,7 @@
         "tags": [
           "Alpha"
         ],
-        "description": "Completed-sale report between from (inclusive) and to (exclusive), at most 366 days, grouped by day|hour (UTC), store, register, cashier or category. Rows and totals are per currency. Each row adds splitTenderCount/Cents (cash plus card-external tenders), untenderedCount/Cents (no recorded tenders) and unitCount (quantities sold, before refunds); store, register and cashier rows add peakHour (0–23, each sale's store zone, ties to the earliest hour) and peakHourNetSalesCents, null elsewhere and on totals. Owner/Admin and Platform organization-wide; Manager pinned to the selected store; Cashier 403.",
+        "description": "Completed-sale report between from (inclusive) and to (exclusive), at most 366 days, grouped by day|hour (UTC), store, register, cashier or category. Rows and totals are per currency. Each row adds splitTenderCount/Cents (cash plus card-external tenders), untenderedCount/Cents (no recorded tenders) and unitCount (quantities sold, before refunds); store, register and cashier rows add peakHour (0\u201323, each sale's store zone, ties to the earliest hour) and peakHourNetSalesCents, null elsewhere and on totals. Owner/Admin and Platform organization-wide; Manager pinned to the selected store; Cashier 403.",
         "parameters": [
           {
             "name": "organizationId",
@@ -15384,19 +15587,145 @@
         "tags": [
           "Alpha"
         ],
-        "description": "Recorded refunds and voids, newest first, with the replacement sale of an exchange. Owner/Admin and PlatformAdmin see the organization, Manager the selected store.",
         "parameters": [
-          { "name": "organizationId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } },
-          { "name": "storeId", "in": "query", "schema": { "type": "string", "format": "uuid" } },
-          { "name": "from", "in": "query", "schema": { "type": "string", "format": "date-time" } },
-          { "name": "to", "in": "query", "schema": { "type": "string", "format": "date-time" } },
-          { "name": "exchangesOnly", "in": "query", "schema": { "type": "boolean" } },
-          { "name": "currentPage", "in": "query", "schema": { "type": "integer", "format": "int32" } },
-          { "name": "pageSize", "in": "query", "schema": { "type": "integer", "format": "int32" } }
+          {
+            "name": "organizationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "storeId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "exchangesOnly",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "CurrentPage",
+            "in": "query",
+            "schema": {
+              "maximum": 1000000,
+              "minimum": 1,
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          },
+          {
+            "name": "PageSize",
+            "in": "query",
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          },
+          {
+            "name": "SearchString",
+            "in": "query",
+            "schema": {
+              "maxLength": 100,
+              "minLength": 0,
+              "type": "string"
+            }
+          }
         ],
         "responses": {
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeOfDataListResponseOfRefundListItemView"
+                }
+              }
+            }
           }
         }
       }
@@ -16163,7 +16492,7 @@
             }
           }
         },
-        "security": [ ]
+        "security": []
       }
     },
     "/api/v1/auth/refresh": {
@@ -16203,7 +16532,7 @@
             }
           }
         },
-        "security": [ ]
+        "security": []
       }
     },
     "/api/v1/auth/logout": {
@@ -17639,6 +17968,31 @@
           }
         },
         "additionalProperties": false
+      },
+      "BulkDeleteView": {
+        "required": [
+          "deleted",
+          "kept"
+        ],
+        "type": "object",
+        "properties": {
+          "deleted": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "kept": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
       },
       "CashMovementInput": {
         "required": [
@@ -19404,6 +19758,47 @@
           }
         }
       },
+      "DataListResponseOfRefundListItemView": {
+        "required": [
+          "items",
+          "totalCount",
+          "currentPage",
+          "pageSize"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RefundListItemView"
+            }
+          },
+          "totalCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "currentPage": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "pageSize": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
       "DataListResponseOfRefundRequestView": {
         "required": [
           "items",
@@ -20386,6 +20781,13 @@
             ],
             "format": "uuid"
           },
+          "exchangeRefundId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
           "plannedCashCents": {
             "maximum": 10000000000,
             "minimum": 0,
@@ -20463,6 +20865,16 @@
                 "$ref": "#/components/schemas/ManualDiscountInput"
               }
             ]
+          },
+          "redeemPoints": {
+            "maximum": 2147483647,
+            "minimum": 0,
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
           }
         }
       },
@@ -20783,6 +21195,31 @@
             "items": {
               "$ref": "#/components/schemas/AppliedDiscountView"
             }
+          },
+          "pointsRedeemed": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32",
+            "default": 0
+          },
+          "pointsEarned": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32",
+            "default": 0
+          },
+          "exchangeRefundId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
           }
         }
       },
@@ -20942,6 +21379,32 @@
               },
               {
                 "$ref": "#/components/schemas/AssignmentView"
+              }
+            ]
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "EnvelopeOfBulkDeleteView": {
+        "required": [
+          "success",
+          "data",
+          "message"
+        ],
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "data": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/BulkDeleteView"
               }
             ]
           },
@@ -21514,6 +21977,32 @@
               },
               {
                 "$ref": "#/components/schemas/DataListResponseOfProductView"
+              }
+            ]
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "EnvelopeOfDataListResponseOfRefundListItemView": {
+        "required": [
+          "success",
+          "data",
+          "message"
+        ],
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "data": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DataListResponseOfRefundListItemView"
               }
             ]
           },
@@ -23278,7 +23767,7 @@
           }
         }
       },
-      "JsonElement": { },
+      "JsonElement": {},
       "LedgerCheckResponse": {
         "required": [
           "ok",
@@ -25302,6 +25791,16 @@
                 "$ref": "#/components/schemas/ManualDiscountInput"
               }
             ]
+          },
+          "redeemPoints": {
+            "maximum": 2147483647,
+            "minimum": 0,
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
           }
         }
       },
@@ -25649,6 +26148,15 @@
             "items": {
               "$ref": "#/components/schemas/AppliedDiscountView"
             }
+          },
+          "pointsRedeemed": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32",
+            "default": 0
           }
         }
       },
@@ -26840,6 +27348,152 @@
           }
         }
       },
+      "RefundListItemView": {
+        "required": [
+          "id",
+          "kind",
+          "storeId",
+          "storeName",
+          "saleId",
+          "saleReceiptNumber",
+          "receiptNumber",
+          "currency",
+          "amountCents",
+          "method",
+          "reason",
+          "recordedByName",
+          "customerName",
+          "createdAt",
+          "pointsReversed",
+          "pointsRestored",
+          "items",
+          "exchangeSaleId",
+          "exchangeReceiptNumber",
+          "exchangeTotalCents",
+          "exchangeItems"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "storeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "storeName": {
+            "type": "string"
+          },
+          "saleId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "saleReceiptNumber": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "receiptNumber": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "amountCents": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "method": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "recordedByName": {
+            "type": "string"
+          },
+          "customerName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "pointsReversed": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "pointsRestored": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "exchangeSaleId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "exchangeReceiptNumber": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "exchangeTotalCents": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "exchangeItems": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "RefundReceiptView": {
         "required": [
           "refundId",
@@ -27225,6 +27879,24 @@
             "items": {
               "$ref": "#/components/schemas/RefundLineView"
             }
+          },
+          "pointsReversed": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32",
+            "default": 0
+          },
+          "pointsRestored": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32",
+            "default": 0
           }
         }
       },
@@ -27583,7 +28255,7 @@
           "success": {
             "type": "boolean"
           },
-          "data": { },
+          "data": {},
           "message": {
             "type": "string"
           }
@@ -27754,6 +28426,10 @@
             "items": {
               "$ref": "#/components/schemas/RefundView"
             }
+          },
+          "awaitingApproval": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -30212,7 +30888,7 @@
   },
   "security": [
     {
-      "Bearer": [ ]
+      "Bearer": []
     }
   ],
   "tags": [

@@ -18,6 +18,14 @@ public sealed partial class AlphaController
     [EndpointDescription("Delete an unused category with expectedRevision; 409 while products use it. PlatformAdmin or Owner/Admin.")]
     [HttpDelete("categories/{id:guid}")] public Task<ResponseMessage> DeleteCategory(Guid id, RevisionInput model, [FromHeader(Name = "Idempotency-Key")] string key, CancellationToken ct) => service.DeleteCategoryAsync(id, model, key, ct);
 
+    [EndpointDescription("Delete every product never sold, carted or discounted, with its stock records and store prices; the rest are kept and counted. PlatformAdmin or Owner/Admin.")]
+    [ProducesResponseType(typeof(Envelope<BulkDeleteView>), 200)]
+    [HttpPost("organizations/{organizationId:guid}/products/delete-all")] public Task<ResponseMessage> DeleteAllProducts(Guid organizationId, [FromHeader(Name = "Idempotency-Key")] string key, CancellationToken ct) => service.DeleteAllProductsAsync(organizationId, key, ct);
+
+    [EndpointDescription("Delete every category no product or discount uses; the rest are kept and counted. PlatformAdmin or Owner/Admin.")]
+    [ProducesResponseType(typeof(Envelope<BulkDeleteView>), 200)]
+    [HttpPost("organizations/{organizationId:guid}/categories/delete-all")] public Task<ResponseMessage> DeleteAllCategories(Guid organizationId, [FromHeader(Name = "Idempotency-Key")] string key, CancellationToken ct) => service.DeleteAllCategoriesAsync(organizationId, key, ct);
+
     [EndpointDescription("Central warehouse quantities per product; searchString matches name or SKU. PlatformAdmin or Owner/Admin.")]
     [ProducesResponseType(typeof(Envelope<DataListResponse<WarehouseStockView>>), 200)]
     [HttpGet("organizations/{organizationId:guid}/warehouse/stock")] public Task<ResponseMessage> WarehouseStock(Guid organizationId, [FromQuery] Pagination page, CancellationToken ct) => service.WarehouseStockAsync(organizationId, page, ct);

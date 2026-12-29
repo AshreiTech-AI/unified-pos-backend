@@ -85,7 +85,7 @@ public sealed partial class AlphaController(IAlphaService service) : ControllerB
     [ProducesResponseType(typeof(Envelope<DataListResponse<CategoryView>>), 200)]
     [HttpGet("organizations/{organizationId:guid}/categories")] public Task<ResponseMessage> Categories(Guid organizationId, [FromQuery] Pagination page, CancellationToken ct) => service.CategoriesAsync(organizationId, page, ct);
     [ProducesResponseType(typeof(Envelope<DataListResponse<ProductView>>), 200)]
-    [HttpGet("organizations/{organizationId:guid}/products")] public Task<ResponseMessage> Products(Guid organizationId, [FromQuery] Guid? storeId, [FromQuery] string status, [FromQuery] Pagination page, CancellationToken ct) => service.ProductsAsync(organizationId, storeId, status, page, ct);
+    [HttpGet("organizations/{organizationId:guid}/products")] public Task<ResponseMessage> Products(Guid organizationId, [FromQuery] Guid? storeId, [FromQuery] string status, [FromQuery] Pagination page, CancellationToken ct, [FromQuery] bool sellableOnly = false, [FromQuery] Guid? parentId = null) => service.ProductsAsync(organizationId, storeId, status, page, ct, sellableOnly, parentId);
     [EndpointDescription("ProductView.reviewStatus is persisted review state: pending, approved, rejected, or not-required (never reviewed/not required). It is independent of syncStatus; review never synchronizes a product.")]
     [ProducesResponseType(typeof(Envelope<ProductView>), 200)]
     [HttpGet("products/{id:guid}")] public Task<ResponseMessage> Product(Guid id, CancellationToken ct) => service.ProductAsync(id, ct);

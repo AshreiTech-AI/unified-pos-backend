@@ -16,7 +16,7 @@ public sealed partial class AlphaService
         var store = await Repository.FindAsync<Location>(x => x.Id == storeId, ct) ?? throw PosException.Missing();
         await StoreScopeAsync(store.OrganizationId, storeId, false, ct);
         var search = string.IsNullOrWhiteSpace(page.SearchString) ? null : page.SearchString.Trim();
-        return ResponseMessage.Ok(await Repository.StockAsync(store.OrganizationId, storeId, search, query.LowStockOnly, page, ct));
+        return ResponseMessage.Ok(await Repository.StockAsync(store.OrganizationId, storeId, search, query.LowStockOnly, page, ct, query.ProductIds));
     }
 
     public Task<ResponseMessage> AdjustStockAsync(Guid storeId, StockAdjustmentInput model, string key, CancellationToken ct) => MutateAsync("Alpha.Stock.Adjust", key, new { storeId, model }, async () =>

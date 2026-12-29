@@ -9,7 +9,7 @@ public static class InsightsDTO
     public const int MaximumStockDelta = 1_000_000;
     public const int MaximumReorderLevel = 1_000_000;
 
-    public class StockQuery { public bool LowStockOnly { get; set; } }
+    public class StockQuery { public bool LowStockOnly { get; set; } public Guid[]? ProductIds { get; set; } }
     public class StockAdjustmentInput
     {
         public Guid ProductId { get; set; }

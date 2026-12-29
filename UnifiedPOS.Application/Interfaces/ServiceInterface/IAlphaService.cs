@@ -45,7 +45,9 @@ public interface IAlphaService
     Task<ResponseMessage> InspectLegacyAsync(Guid organizationId, string kind, Guid? id, Pagination page, CancellationToken ct);
     Task<ResponseMessage> ContextAsync(CancellationToken ct);
     Task<ResponseMessage> SelectStoreAsync(SelectStoreInput model, string key, CancellationToken ct);
-    Task<ResponseMessage> ProductsAsync(Guid organizationId, Guid? storeId, string status, Pagination page, CancellationToken ct);
+    Task<ResponseMessage> ProductsAsync(Guid organizationId, Guid? storeId, string status, Pagination page, CancellationToken ct, bool sellableOnly = false, Guid? parentId = null);
+    Task<ResponseMessage> DeleteAllProductsAsync(Guid organizationId, string key, CancellationToken ct);
+    Task<ResponseMessage> DeleteAllCategoriesAsync(Guid organizationId, string key, CancellationToken ct);
     Task<ResponseMessage> ProductAsync(Guid id, CancellationToken ct);
     Task<ResponseMessage> LookupProductAsync(Guid registerId, string code, CancellationToken ct);
     Task<ResponseMessage> CreateProductAsync(ProductInput model, string key, CancellationToken ct);

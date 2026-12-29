@@ -14,6 +14,30 @@ public partial class AlphaWorkflowTests
     private static T Data<T>(ResponseMessage response) => Assert.IsType<T>(response.data);
 
     [Fact]
+    public async Task Delete_all_removes_unused_products_with_their_stock_and_keeps_sold_ones()
+    {
+        using var f = await Fixture.Create();
+        var organizationId = f.Actor.OrganizationId;
+        var (owner, session) = await f.AddActor(UserRole.Owner);
+        var service = f.For(owner, session);
+        var spare = new Product { OrganizationId = organizationId, CategoryId = f.Product.CategoryId, Name = "Spare", Sku = "SPARE" };
+        f.Context.AddRange(spare,
+            new StoreStock { LocationId = f.Store.Id, ProductId = spare.Id, Quantity = 3 },
+            new StockMovement { OrganizationId = organizationId, StoreId = f.Store.Id, ProductId = spare.Id, QuantityDelta = 3, ResultingOnHand = 3, Reason = "received" },
+            new SaleLine { ProductId = f.Product.Id });
+        await f.Context.SaveChangesAsync(); f.Context.ChangeTracker.Clear();
+
+        await AssertStatus(403, () => f.Service.DeleteAllProductsAsync(organizationId, Key(), default));
+        var result = Data<BulkDeleteView>(await service.DeleteAllProductsAsync(organizationId, Key(), default));
+
+        Assert.Equal((1, 1), (result.Deleted, result.Kept));
+        Assert.Equal(f.Product.Id, Assert.Single(f.Context.Set<Product>().ToList()).Id);
+        Assert.Empty(f.Context.Set<StockMovement>().ToList());
+        var categories = Data<BulkDeleteView>(await service.DeleteAllCategoriesAsync(organizationId, Key(), default));
+        Assert.Equal((0, 1), (categories.Deleted, categories.Kept));
+    }
+
+    [Fact]
     public async Task CategoriesAreUniqueRevisionControlledAndProtectedWhileUsed()
     {
         using var f = await Fixture.Create();
