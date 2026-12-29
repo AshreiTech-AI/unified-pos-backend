@@ -30,6 +30,15 @@ public static class CatalogAdditionsDTO
         [MaxLength(100)] public StoreQuantityInput[] Allocations { get; set; } = [];
     }
 
+    /// <summary>The counted quantity of one product, in a store or in the warehouse when StoreId is empty.</summary>
+    public class WarehouseCountInput
+    {
+        public Guid ProductId { get; set; }
+        public Guid? StoreId { get; set; }
+        [Range(0, 1_000_000)] public int Quantity { get; set; }
+        [StringLength(500)] public string Note { get; set; } = "";
+    }
+
     public class TransferLineInput : StoreQuantityInput
     {
         public Guid ProductId { get; set; }
@@ -43,6 +52,8 @@ public static class CatalogAdditionsDTO
 
     public record WarehouseStockView(Guid ProductId, string Name, string Sku, int OnHand, DateTime UpdatedAt);
     public record WarehouseBalanceView(Guid ProductId, int OnHand);
+    /// <summary>Where one sellable product's pieces are: still in the warehouse, and across the active stores.</summary>
+    public record WarehouseOverviewView(Guid ProductId, string Name, string? Barcode, int InWarehouse, decimal InStores);
     public record TransferView(Guid Id, Guid ProductId, string ProductName, Guid StoreId, string StoreName, int Quantity, string Note, DateTime CreatedAt);
 
     public class ImportVariantInput
@@ -54,6 +65,8 @@ public static class CatalogAdditionsDTO
         [Range(0, 10_000_000_000L)] public long? PriceCents { get; set; }
         [Range(0, 10_000_000_000L)] public long? CostCents { get; set; }
         public bool IsActive { get; set; } = true;
+        // Opening pieces received into the central warehouse; not for a manager.
+        [Range(0, 1_000_000)] public int WarehouseQuantity { get; set; }
         [MaxLength(100)] public StoreQuantityInput[] Stock { get; set; } = [];
     }
 
@@ -67,6 +80,8 @@ public static class CatalogAdditionsDTO
         [Range(0, 10_000_000_000L)] public long? PriceCents { get; set; }
         [Range(0, 10_000_000_000L)] public long? CostCents { get; set; }
         public bool IsActive { get; set; } = true;
+        // Opening pieces received into the central warehouse; not for a manager.
+        [Range(0, 1_000_000)] public int WarehouseQuantity { get; set; }
         [MaxLength(100)] public StoreQuantityInput[] Stock { get; set; } = [];
         // A product with variants is priced and stocked per variant only.
         [MaxLength(100)] public ImportVariantInput[] Variants { get; set; } = [];

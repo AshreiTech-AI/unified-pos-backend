@@ -28,7 +28,15 @@ public sealed partial class AlphaController
 
     [EndpointDescription("Central warehouse quantities per product; searchString matches name or SKU. PlatformAdmin or Owner/Admin.")]
     [ProducesResponseType(typeof(Envelope<DataListResponse<WarehouseStockView>>), 200)]
-    [HttpGet("organizations/{organizationId:guid}/warehouse/stock")] public Task<ResponseMessage> WarehouseStock(Guid organizationId, [FromQuery] Pagination page, CancellationToken ct) => service.WarehouseStockAsync(organizationId, page, ct);
+    [HttpGet("organizations/{organizationId:guid}/warehouse/stock")] public Task<ResponseMessage> WarehouseStock(Guid organizationId, [FromQuery] Guid[]? productIds, [FromQuery] Pagination page, CancellationToken ct) => service.WarehouseStockAsync(organizationId, productIds, page, ct);
+
+    [EndpointDescription("Every sellable product with its warehouse and store quantities. show: all, unassigned (no store holds any) or empty (none anywhere). searchString matches name or barcode. PlatformAdmin or Owner/Admin.")]
+    [ProducesResponseType(typeof(Envelope<DataListResponse<WarehouseOverviewView>>), 200)]
+    [HttpGet("organizations/{organizationId:guid}/warehouse/overview")] public Task<ResponseMessage> WarehouseOverview(Guid organizationId, [FromQuery] string? show, [FromQuery] Pagination page, CancellationToken ct) => service.WarehouseOverviewAsync(organizationId, show, page, ct);
+
+    [EndpointDescription("Set the counted quantity of a product in one store, or in the warehouse when storeId is empty. PlatformAdmin or Owner/Admin.")]
+    [ProducesResponseType(typeof(Envelope<WarehouseBalanceView>), 200)]
+    [HttpPost("organizations/{organizationId:guid}/warehouse/counts")] public Task<ResponseMessage> CountStock(Guid organizationId, WarehouseCountInput model, [FromHeader(Name = "Idempotency-Key")] string key, CancellationToken ct) => service.CountStockAsync(organizationId, model, key, ct);
 
     [EndpointDescription("Receive into the warehouse and optionally divide the quantity between stores, atomically. PlatformAdmin or Owner/Admin.")]
     [ProducesResponseType(typeof(Envelope<WarehouseBalanceView>), 200)]

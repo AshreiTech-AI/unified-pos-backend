@@ -131,6 +131,66 @@ public partial class AlphaWorkflowTests
     }
 
     [Fact]
+    public async Task ImportedOpeningQuantitiesAreReceivedIntoTheWarehouse()
+    {
+        using var f = await Fixture.Create();
+        var admin = await f.AddActor(UserRole.Admin);
+        var service = f.For(admin.User, admin.Session);
+
+        await service.ImportProductsAsync(f.Actor.OrganizationId, new() { Products = [
+            new() { Name = "Mug", Category = "Home", PriceCents = 500, WarehouseQuantity = 50 },
+            new() { Name = "Cap", Category = "Clothing", Variants = [new() { Attributes = new() { ["size"] = "M" }, PriceCents = 900, WarehouseQuantity = 20 }] } ] }, Key(), default);
+
+        f.Context.ChangeTracker.Clear();
+        Assert.Equal(new[] { 20, 50 }, (await f.Context.Set<WarehouseStock>().Select(x => x.Quantity).ToListAsync()).OrderBy(x => x).ToList());
+        Assert.Equal(2, await f.Context.Set<WarehouseMovement>().CountAsync());
+        Assert.Empty(await f.Context.Set<StoreStock>().ToListAsync());
+    }
+
+    [Fact]
+    public async Task OverviewShowsWhereEachProductIs()
+    {
+        using var f = await Fixture.Create();
+        var admin = await f.AddActor(UserRole.Admin);
+        var service = f.For(admin.User, admin.Session);
+        var organizationId = f.Actor.OrganizationId;
+        async Task<List<WarehouseOverviewView>> Show(string show) =>
+            Data<DataListResponse<WarehouseOverviewView>>(await service.WarehouseOverviewAsync(organizationId, show, new(), default)).Items.ToList();
+
+        Assert.Single(await Show("empty"));
+        await service.ReceiveIntoWarehouseAsync(organizationId, new() { ProductId = f.Product.Id, Quantity = 10 }, Key(), default);
+        Assert.Empty(await Show("empty"));
+        Assert.Equal(10, Assert.Single(await Show("unassigned")).InWarehouse);
+        await service.TransferStockAsync(organizationId, new() { Lines = [new() { ProductId = f.Product.Id, StoreId = f.Store.Id, Quantity = 4 }] }, Key(), default);
+        Assert.Empty(await Show("unassigned"));
+        var row = Assert.Single(await Show("all"));
+        Assert.Equal(6, row.InWarehouse);
+        Assert.Equal(4, row.InStores);
+        await AssertStatus(400, () => service.WarehouseOverviewAsync(organizationId, "other", new(), default));
+        await AssertStatus(403, () => f.Service.WarehouseOverviewAsync(organizationId, "all", new(), default));
+    }
+
+    [Fact]
+    public async Task CountsSetTheQuantityInAStoreOrTheWarehouse()
+    {
+        using var f = await Fixture.Create();
+        var admin = await f.AddActor(UserRole.Admin);
+        var service = f.For(admin.User, admin.Session);
+        var organizationId = f.Actor.OrganizationId;
+
+        await service.ReceiveIntoWarehouseAsync(organizationId, new() { ProductId = f.Product.Id, Quantity = 10 }, Key(), default);
+        Assert.Equal(7, Data<WarehouseBalanceView>(await service.CountStockAsync(organizationId, new() { ProductId = f.Product.Id, Quantity = 7 }, Key(), default)).OnHand);
+        await service.CountStockAsync(organizationId, new() { ProductId = f.Product.Id, StoreId = f.Store.Id, Quantity = 5 }, Key(), default);
+        await service.CountStockAsync(organizationId, new() { ProductId = f.Product.Id, StoreId = f.Store.Id, Quantity = 0 }, Key(), default);
+        await AssertStatus(400, () => service.CountStockAsync(organizationId, new() { ProductId = f.Product.Id, Quantity = -1 }, Key(), default));
+        await AssertStatus(403, () => f.Service.CountStockAsync(organizationId, new() { ProductId = f.Product.Id, Quantity = 1 }, Key(), default));
+
+        f.Context.ChangeTracker.Clear();
+        Assert.Equal(7, (await f.Context.Set<WarehouseStock>().SingleAsync()).Quantity);
+        Assert.Equal(0, (await f.Context.Set<StoreStock>().SingleAsync()).Quantity);
+    }
+
+    [Fact]
     public async Task SalesDeductTrackedStockAndRefundsRestockOnlyWhenChosen()
     {
         using var f = await Fixture.Create();

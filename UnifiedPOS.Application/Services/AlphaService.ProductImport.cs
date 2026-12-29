@@ -18,7 +18,7 @@ public sealed partial class AlphaService
     private static readonly Regex BarcodePattern = new("^[A-Z0-9-]{1,64}$", RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
 
     // One row per product that will be saved: the parent of a variant product, or a sellable product.
-    private sealed record ImportRow(Product Product, StoreQuantityInput[] Stock);
+    private sealed record ImportRow(Product Product, StoreQuantityInput[] Stock, int WarehouseQuantity);
 
     public Task<ResponseMessage> ImportProductsAsync(Guid organizationId, ProductImportInput model, string key, CancellationToken ct) => MutateAsync("Alpha.Product.Import", key, new { organizationId, model }, async () =>
     {
@@ -56,14 +56,14 @@ public sealed partial class AlphaService
             if (categoryName.Length is < 1 or > 100) errors.Add("Category must be 1–100 characters.");
             if ((input.Description?.Length ?? 0) > 1000) errors.Add("Description must be at most 1000 characters.");
             if (variants.Any(x => x == null)) errors.Add("A variant row is empty.");
-            if (variants.Length > 0 && (input.PriceCents.HasValue || input.CostCents.HasValue || (input.Stock?.Length ?? 0) > 0 || !string.IsNullOrWhiteSpace(input.Sku) || !string.IsNullOrWhiteSpace(input.Barcode)))
+            if (variants.Length > 0 && (input.PriceCents.HasValue || input.CostCents.HasValue || (input.Stock?.Length ?? 0) > 0 || input.WarehouseQuantity != 0 || !string.IsNullOrWhiteSpace(input.Sku) || !string.IsNullOrWhiteSpace(input.Barcode)))
                 errors.Add("A product with variants takes its SKU, barcode, price, cost and stock on each variant.");
 
             Category? category = null;
             if (errors.Count == 0 && !categories.TryGetValue(categoryName, out category) && !newCategories.TryGetValue(categoryName, out category))
                 category = new Category { OrganizationId = organizationId, Name = categoryName };
 
-            async Task AddRowAsync(string rowName, string? sku, string? barcode, long? price, long? cost, bool active, StoreQuantityInput[]? stock, Guid? parentId, string? attributes, bool hasVariants)
+            async Task AddRowAsync(string rowName, string? sku, string? barcode, long? price, long? cost, bool active, StoreQuantityInput[]? stock, int warehouseQuantity, Guid? parentId, string? attributes, bool hasVariants)
             {
                 var normalized = NormalizeName(rowName);
                 var code = string.IsNullOrWhiteSpace(sku) ? "AUTO-" + Guid.NewGuid().ToString("N")[..12].ToUpperInvariant() : sku.Trim().ToUpperInvariant();
@@ -78,6 +78,9 @@ public sealed partial class AlphaService
                 if (quantities.Any(x => x == null || x.Quantity is < 1 or > UnifiedPOS.Application.DTOs.InsightsDTO.MaximumStockDelta) || quantities.Select(x => x?.StoreId).Distinct().Count() != quantities.Length)
                     errors.Add($"{rowName}: list each store once with a quantity of 1–1,000,000.");
                 else if (quantities.Any(x => !storeIds.Contains(x.StoreId))) errors.Add($"{rowName}: a store is unknown, inactive or outside your access.");
+
+                if (warehouseQuantity is < 0 or > UnifiedPOS.Application.DTOs.InsightsDTO.MaximumStockDelta) errors.Add($"{rowName}: the quantity must be 0–1,000,000.");
+                if (warehouseQuantity != 0 && request.Role == UserRole.Manager) errors.Add("Only administrators receive stock into the warehouse.");
 
                 var batchDuplicate = !usedNames.Add(normalized) || !usedSkus.Add(code) || (bar != null && !usedBarcodes.Add(bar));
                 if (batchDuplicate) errors.Add($"{rowName}: the same name, SKU or barcode appears more than once in this import.");
@@ -94,14 +97,14 @@ public sealed partial class AlphaService
                     Name = rowName, NormalizedName = normalized, Sku = code, Barcode = bar, Description = input.Description?.Trim() ?? "",
                     PriceCents = price, CostCents = cost, Currency = price.HasValue || cost.HasValue ? organization.Currency : null,
                     IsActive = active, IsTaxable = false, MinimumAge = 0, HasVariants = hasVariants, VariantAttributesJson = attributes
-                }, quantities));
+                }, quantities, warehouseQuantity));
             }
 
             if (errors.Count == 0 && variants.Length == 0)
-                await AddRowAsync(name, input.Sku, input.Barcode, input.PriceCents, input.CostCents, input.IsActive, input.Stock, null, null, false);
+                await AddRowAsync(name, input.Sku, input.Barcode, input.PriceCents, input.CostCents, input.IsActive, input.Stock, input.WarehouseQuantity, null, null, false);
             else if (errors.Count == 0)
             {
-                await AddRowAsync(name, null, null, null, null, input.IsActive, null, null, null, true);
+                await AddRowAsync(name, null, null, null, null, input.IsActive, null, 0, null, null, true);
                 var parentId = own.FirstOrDefault()?.Product.Id;
                 var combinations = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 foreach (var variant in variants)
@@ -119,7 +122,7 @@ public sealed partial class AlphaService
                         continue;
                     }
                     await AddRowAsync($"{name} ({string.Join(" / ", attributes.Values)})", variant.Sku, variant.Barcode, variant.PriceCents, variant.CostCents,
-                        variant.IsActive && input.IsActive, variant.Stock, parentId, JsonSerializer.Serialize(ordered), false);
+                        variant.IsActive && input.IsActive, variant.Stock, variant.WarehouseQuantity, parentId, JsonSerializer.Serialize(ordered), false);
                 }
             }
 
@@ -146,6 +149,12 @@ public sealed partial class AlphaService
                 var stock = new StoreStock { LocationId = quantity.StoreId, ProductId = row.Product.Id };
                 Repository.Add(stock);
                 AddStoreStock(organizationId, stock, quantity.Quantity, "received", "Opening stock", null);
+            }
+            if (row.WarehouseQuantity > 0)
+            {
+                var warehouse = new WarehouseStock { OrganizationId = organizationId, ProductId = row.Product.Id };
+                Repository.Add(warehouse);
+                MoveWarehouse(warehouse, row.WarehouseQuantity, WarehouseReceiptReason, "Opening stock", null);
             }
             AuditOrganization(organizationId, "Alpha.Product.CreatedPending", row.Product.Id, managerStore);
         }

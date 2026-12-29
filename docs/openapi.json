@@ -1471,7 +1471,7 @@
         "tags": [
           "Alpha"
         ],
-        "description": "Organization audit events, newest first. Owner/Admin: whole organization; Manager: selected store only; PlatformAdmin: read-only; Cashier: 403. Filters: from/to (UTC, half-open), storeId, actorId, entityId, action prefix. Events carry identifiers and short reasons only\u2014never credentials or operation payloads.",
+        "description": "Organization audit events, newest first. Owner/Admin: whole organization; Manager: selected store only; PlatformAdmin: read-only; Cashier: 403. Filters: from/to (UTC, half-open), storeId, actorId, entityId, action prefix. Events carry identifiers and short reasons only—never credentials or operation payloads.",
         "parameters": [
           {
             "name": "organizationId",
@@ -2254,6 +2254,17 @@
             }
           },
           {
+            "name": "productIds",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          },
+          {
             "name": "CurrentPage",
             "in": "query",
             "schema": {
@@ -2348,6 +2359,239 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/EnvelopeOfDataListResponseOfWarehouseStockView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/alpha/organizations/{organizationId}/warehouse/overview": {
+      "get": {
+        "tags": [
+          "Alpha"
+        ],
+        "description": "Every sellable product with its warehouse and store quantities. show: all, unassigned (no store holds any) or empty (none anywhere). searchString matches name or barcode. PlatformAdmin or Owner/Admin.",
+        "parameters": [
+          {
+            "name": "organizationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "show",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "CurrentPage",
+            "in": "query",
+            "schema": {
+              "maximum": 1000000,
+              "minimum": 1,
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          },
+          {
+            "name": "PageSize",
+            "in": "query",
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          },
+          {
+            "name": "SearchString",
+            "in": "query",
+            "schema": {
+              "maxLength": 100,
+              "minLength": 0,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeOfDataListResponseOfWarehouseOverviewView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/alpha/organizations/{organizationId}/warehouse/counts": {
+      "post": {
+        "tags": [
+          "Alpha"
+        ],
+        "description": "Set the counted quantity of a product in one store, or in the warehouse when storeId is empty. PlatformAdmin or Owner/Admin.",
+        "parameters": [
+          {
+            "name": "organizationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WarehouseCountInput"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WarehouseCountInput"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/WarehouseCountInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeOfWarehouseBalanceView"
                 }
               }
             }
@@ -10478,7 +10722,7 @@
         "tags": [
           "Alpha"
         ],
-        "description": "Completed-sale report between from (inclusive) and to (exclusive), at most 366 days, grouped by day|hour (UTC), store, register, cashier or category. Rows and totals are per currency. Each row adds splitTenderCount/Cents (cash plus card-external tenders), untenderedCount/Cents (no recorded tenders) and unitCount (quantities sold, before refunds); store, register and cashier rows add peakHour (0\u201323, each sale's store zone, ties to the earliest hour) and peakHourNetSalesCents, null elsewhere and on totals. Owner/Admin and Platform organization-wide; Manager pinned to the selected store; Cashier 403.",
+        "description": "Completed-sale report between from (inclusive) and to (exclusive), at most 366 days, grouped by day|hour (UTC), store, register, cashier or category. Rows and totals are per currency. Each row adds splitTenderCount/Cents (cash plus card-external tenders), untenderedCount/Cents (no recorded tenders) and unitCount (quantities sold, before refunds); store, register and cashier rows add peakHour (0–23, each sale's store zone, ties to the earliest hour) and peakHourNetSalesCents, null elsewhere and on totals. Owner/Admin and Platform organization-wide; Manager pinned to the selected store; Cashier 403.",
         "parameters": [
           {
             "name": "organizationId",
@@ -20209,6 +20453,47 @@
           }
         }
       },
+      "DataListResponseOfWarehouseOverviewView": {
+        "required": [
+          "items",
+          "totalCount",
+          "currentPage",
+          "pageSize"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WarehouseOverviewView"
+            }
+          },
+          "totalCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "currentPage": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "pageSize": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
       "DataListResponseOfWarehouseStockView": {
         "required": [
           "items",
@@ -22245,6 +22530,32 @@
           }
         }
       },
+      "EnvelopeOfDataListResponseOfWarehouseOverviewView": {
+        "required": [
+          "success",
+          "data",
+          "message"
+        ],
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "data": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DataListResponseOfWarehouseOverviewView"
+              }
+            ]
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
       "EnvelopeOfDataListResponseOfWarehouseStockView": {
         "required": [
           "success",
@@ -23625,6 +23936,16 @@
           "isActive": {
             "type": "boolean"
           },
+          "warehouseQuantity": {
+            "maximum": 1000000,
+            "minimum": 0,
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
           "stock": {
             "maxItems": 100,
             "type": "array",
@@ -23693,6 +24014,16 @@
           },
           "isActive": {
             "type": "boolean"
+          },
+          "warehouseQuantity": {
+            "maximum": 1000000,
+            "minimum": 0,
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
           },
           "stock": {
             "maxItems": 100,
@@ -30809,6 +31140,78 @@
               "string"
             ],
             "format": "int32"
+          }
+        }
+      },
+      "WarehouseCountInput": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "storeId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "quantity": {
+            "maximum": 1000000,
+            "minimum": 0,
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "note": {
+            "maxLength": 500,
+            "minLength": 0,
+            "type": "string"
+          }
+        }
+      },
+      "WarehouseOverviewView": {
+        "required": [
+          "productId",
+          "name",
+          "barcode",
+          "inWarehouse",
+          "inStores"
+        ],
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "barcode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "inWarehouse": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "inStores": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
           }
         }
       },

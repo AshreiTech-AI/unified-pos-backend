@@ -9,12 +9,22 @@ public sealed partial class AlphaService
 {
     public const string WarehouseReceiptReason = "received";
     public const string TransferReason = "transfer";
+    public const string CountReason = "count";
 
-    public async Task<ResponseMessage> WarehouseStockAsync(Guid organizationId, Pagination page, CancellationToken ct)
+    public async Task<ResponseMessage> WarehouseStockAsync(Guid organizationId, Guid[]? productIds, Pagination page, CancellationToken ct)
     {
         await WarehouseScopeAsync(organizationId, ct);
         var search = string.IsNullOrWhiteSpace(page.SearchString) ? null : page.SearchString.Trim();
-        return ResponseMessage.Ok(await Repository.WarehouseStockAsync(organizationId, search, page, ct));
+        return ResponseMessage.Ok(await Repository.WarehouseStockAsync(organizationId, search, productIds, page, ct));
+    }
+
+    public async Task<ResponseMessage> WarehouseOverviewAsync(Guid organizationId, string? show, Pagination page, CancellationToken ct)
+    {
+        await WarehouseScopeAsync(organizationId, ct);
+        var filter = string.IsNullOrWhiteSpace(show) ? "all" : show.Trim().ToLowerInvariant();
+        if (filter is not ("all" or "unassigned" or "empty")) throw PosException.Invalid("show must be all, unassigned or empty.");
+        var search = string.IsNullOrWhiteSpace(page.SearchString) ? null : page.SearchString.Trim();
+        return ResponseMessage.Ok(await Repository.WarehouseOverviewAsync(organizationId, search, filter, page, ct));
     }
 
     public async Task<ResponseMessage> TransfersAsync(Guid organizationId, Pagination page, CancellationToken ct)
@@ -66,6 +76,25 @@ public sealed partial class AlphaService
             balances.Add(new WarehouseBalanceView(product.Id, stock.Quantity));
         }
         return balances.ToArray();
+    }, ct);
+
+    public Task<ResponseMessage> CountStockAsync(Guid organizationId, WarehouseCountInput model, string key, CancellationToken ct) => MutateAsync("Alpha.Warehouse.Count", key, new { organizationId, model }, async () =>
+    {
+        await WarehouseScopeAsync(organizationId, ct);
+        var product = await StockProductAsync(organizationId, model.ProductId, ct);
+        var note = TrimNote(model.Note);
+        if (model.Quantity is < 0 or > UnifiedPOS.Application.DTOs.InsightsDTO.MaximumStockDelta) throw PosException.Invalid("Quantity must be 0–1,000,000.");
+        var warehouse = await WarehouseRowAsync(organizationId, product.Id, ct);
+        if (model.StoreId is { } storeId)
+        {
+            var store = await Repository.FindAsync<Location>(x => x.Id == storeId && x.OrganizationId == organizationId && x.IsActive, ct)
+                ?? throw PosException.Invalid("Choose an active store of this organization.");
+            var stock = await StockRowAsync(store.Id, product.Id, ct);
+            if (model.Quantity != stock.Quantity) AddStoreStock(organizationId, stock, model.Quantity - stock.Quantity, CountReason, note, null);
+        }
+        else if (model.Quantity != warehouse.Quantity) MoveWarehouse(warehouse, model.Quantity - warehouse.Quantity, CountReason, note, null);
+        AuditOrganization(organizationId, "Alpha.Warehouse.Counted", product.Id);
+        return new WarehouseBalanceView(product.Id, warehouse.Quantity);
     }, ct);
 
     private async Task TransferToStoreAsync(WarehouseStock warehouse, Product product, Guid storeId, int quantity, string note, CancellationToken ct)
