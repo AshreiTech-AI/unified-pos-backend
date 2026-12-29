@@ -44,12 +44,14 @@ public sealed partial class AlphaService
             if (actor.Locations.Count != 1) throw PosException.Forbidden();
             await StoreScopeAsync(organizationId, actor.Locations.Single().LocationId, false, ct);
         }
-        if (status is not ("pending" or "synced")) throw PosException.Invalid("Status must be pending or synced.");
+        if (status is not ("pending" or "synced" or "all")) throw PosException.Invalid("Status must be pending, synced or all.");
         var synced = status == "synced";
-        return ResponseMessage.Ok(await Repository.PageAsync<Product, ProductView>(x => x.OrganizationId == organizationId && x.MergedIntoId == null &&
-            (!storeId.HasValue || x.SubmittedAtLocationId == storeId) && (synced ? x.SyncedOn != null : x.SyncedOn == null) &&
+        var all = status == "all";
+        // Ordered by name so a product stays beside its variants across pages.
+        return ResponseMessage.Ok(await Repository.PageOrderedAsync<Product, ProductView>(x => x.OrganizationId == organizationId && x.MergedIntoId == null &&
+            (!storeId.HasValue || x.SubmittedAtLocationId == storeId) && (all || (synced ? x.SyncedOn != null : x.SyncedOn == null)) &&
             (page.SearchString == null || x.Name.Contains(page.SearchString) || x.Sku.Contains(page.SearchString) || x.Barcode == page.SearchString),
-            x => new ProductView(x.Id, x.OrganizationId, x.SubmittedAtLocationId, x.Name, x.Sku, x.Barcode, x.Category.Name, x.Description, x.SyncedOn == null ? "pending" : "synced", x.CreatedOn, x.PendingReview ? "pending" : x.ReviewedOn != null && x.ReviewedBy != null ? (x.IsActive ? "approved" : "rejected") : "not-required", x.PriceCents, x.Currency, x.Revision, x.IsActive, null, null, x.ParentProductId, x.HasVariants, x.VariantAttributesJson), page, ct));
+            x => new ProductView(x.Id, x.OrganizationId, x.SubmittedAtLocationId, x.Name, x.Sku, x.Barcode, x.Category.Name, x.Description, x.SyncedOn == null ? "pending" : "synced", x.CreatedOn, x.PendingReview ? "pending" : x.ReviewedOn != null && x.ReviewedBy != null ? (x.IsActive ? "approved" : "rejected") : "not-required", x.PriceCents, x.Currency, x.Revision, x.IsActive, null, null, x.ParentProductId, x.HasVariants, x.VariantAttributesJson), x => x.Name, page, ct));
     }
 
     public async Task<ResponseMessage> ProductAsync(Guid id, CancellationToken ct) => ResponseMessage.Ok(await ProductViewAsync(id, ct));

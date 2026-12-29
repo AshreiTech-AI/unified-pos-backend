@@ -28,6 +28,7 @@ public sealed partial class AlphaRepository(POSContext context, LocalStoreImageS
     public Task<int> CountAsync<T>(Expression<Func<T, bool>> filter, CancellationToken ct) where T : Entity => context.Set<T>().AsNoTracking().CountAsync(filter, ct);
     public Task<bool> AnyAsync<T>(Expression<Func<T, bool>> filter, CancellationToken ct) where T : Entity => context.Set<T>().AnyAsync(filter, ct);
     public Task<DataListResponse<TResult>> PageAsync<T, TResult>(Expression<Func<T, bool>> filter, Expression<Func<T, TResult>> select, Pagination page, CancellationToken ct) where T : Entity => RepositoryQuery.PageAsync(context.Set<T>(), filter, select, page, ct);
+    public Task<DataListResponse<TResult>> PageOrderedAsync<T, TResult>(Expression<Func<T, bool>> filter, Expression<Func<T, TResult>> select, Expression<Func<T, string>> orderBy, Pagination page, CancellationToken ct) where T : Entity => RepositoryQuery.PageAsync(context.Set<T>(), filter, select, page, ct, orderBy);
     public void Add<T>(T entity) where T : Entity => context.Add(entity);
     public void Remove<T>(T entity) where T : Entity => context.Remove(entity);
     public Task<List<TResult>> ListAsync<T, TResult>(Expression<Func<T, bool>> filter, Expression<Func<T, TResult>> select, int take, CancellationToken ct) where T : Entity =>

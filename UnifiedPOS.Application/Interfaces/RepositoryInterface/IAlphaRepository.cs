@@ -26,6 +26,7 @@ public interface IAlphaRepository
     Task<T?> FindAsync<T>(Expression<Func<T, bool>> filter, CancellationToken ct) where T : Entity;
     Task<int> CountAsync<T>(Expression<Func<T, bool>> filter, CancellationToken ct) where T : Entity;
     Task<bool> AnyAsync<T>(Expression<Func<T, bool>> filter, CancellationToken ct) where T : Entity;
+    Task<DataListResponse<TResult>> PageOrderedAsync<T, TResult>(Expression<Func<T, bool>> filter, Expression<Func<T, TResult>> select, Expression<Func<T, string>> orderBy, Pagination page, CancellationToken ct) where T : Entity;
     Task<DataListResponse<TResult>> PageAsync<T, TResult>(Expression<Func<T, bool>> filter, Expression<Func<T, TResult>> select, Pagination page, CancellationToken ct) where T : Entity;
     void Add<T>(T entity) where T : Entity;
     void Remove<T>(T entity) where T : Entity;
