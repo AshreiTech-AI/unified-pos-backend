@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using UnifiedPOS.Application.Common;
 using UnifiedPOS.Application.Validation;
 using UnifiedPOS.Domain.Entities;
@@ -20,6 +20,15 @@ public sealed partial class AlphaService
     {
         await PlatformDiscountAccessAsync(ct);
         await OrganizationScopeAsync(organizationId, ct);
+        return await Repository.FindAsync<Organization>(x => x.Id == organizationId, ct) ?? throw PosException.Missing();
+    }
+    // Platform administrators target any organization; Owner/Admin only their own. Templates stay platform-only.
+    private async Task<Organization> ManagedDiscountOrganizationAsync(Guid organizationId, CancellationToken ct)
+    {
+        if (!Platform && !OrganizationAdmin) throw PosException.Forbidden();
+        await OrganizationScopeAsync(organizationId, ct);
+        if (await uow.UserRepository.FindSessionAsync(x => x.Id == request.SessionId && x.UserId == ActorId && !x.Revoked && x.ExpiresOn > DateTime.UtcNow, ct, false) == null)
+            throw new PosException(401, "Session expired or revoked.");
         return await Repository.FindAsync<Organization>(x => x.Id == organizationId, ct) ?? throw PosException.Missing();
     }
     private async Task<DiscountConfiguration> FindDiscountAsync(Guid id, CancellationToken ct) =>
@@ -54,7 +63,7 @@ public sealed partial class AlphaService
     }
     public async Task<ResponseMessage> DiscountAsync(Guid organizationId, Guid id, CancellationToken ct)
     {
-        await DiscountOrganizationAsync(organizationId, ct);
+        await ManagedDiscountOrganizationAsync(organizationId, ct);
         var (row, assignment) = await FindAssignedDiscountAsync(organizationId, id, ct);
         return ResponseMessage.Ok(await DiscountViewAsync(row, assignment.State, organizationId, ct));
     }
@@ -62,10 +71,10 @@ public sealed partial class AlphaService
     // Organization-owned discount (created before templates): references are enforced against the owning organization and it is assigned to it, inactive.
     public async Task<ResponseMessage> SaveDiscountAsync(Guid organizationId, Guid? id, ConfigurationInput model, long expectedRevision, string key, CancellationToken ct)
     {
-        await DiscountOrganizationAsync(organizationId, ct);
+        await ManagedDiscountOrganizationAsync(organizationId, ct);
         return await MutateAsync("Alpha.Discount.Save", key, new { organizationId, id, model, expectedRevision }, async () =>
         {
-            var organization = await DiscountOrganizationAsync(organizationId, ct);
+            var organization = await ManagedDiscountOrganizationAsync(organizationId, ct);
             DiscountConfiguration? existing = null;
             if (id.HasValue)
             {
@@ -84,10 +93,10 @@ public sealed partial class AlphaService
     }
     public async Task<ResponseMessage> DiscountLifecycleAsync(Guid organizationId, Guid id, LifecycleInput model, string key, CancellationToken ct)
     {
-        await DiscountOrganizationAsync(organizationId, ct);
+        await ManagedDiscountOrganizationAsync(organizationId, ct);
         return await MutateAsync("Alpha.Discount.Lifecycle", key, new { organizationId, id, model }, async () =>
         {
-            var organization = await DiscountOrganizationAsync(organizationId, ct);
+            var organization = await ManagedDiscountOrganizationAsync(organizationId, ct);
             var (row, assignment) = await FindAssignedDiscountAsync(organizationId, id, ct);
             if (model.ExpectedRevision != row.Revision) throw PosException.Conflict("Discount revision changed. Reload before changing lifecycle.");
             var current = EffectiveDiscountState(row.State, assignment.State);
@@ -114,7 +123,7 @@ public sealed partial class AlphaService
     }
     public async Task<ResponseMessage> DiscountHistoryAsync(Guid organizationId, Guid id, Pagination page, CancellationToken ct)
     {
-        await DiscountOrganizationAsync(organizationId, ct);
+        await ManagedDiscountOrganizationAsync(organizationId, ct);
         await FindAssignedDiscountAsync(organizationId, id, ct);
         return await DiscountVersionPageAsync(id, page, ct);
     }

@@ -115,86 +115,6 @@ public partial class AlphaWorkflowTests
     }
 
     [Fact]
-    public async Task PlatformPendingReviewUsesTargetOrganizationAndNeverSynchronizesProducts()
-    {
-        using var f = await Fixture.Create();
-        var pending = Assert.IsType<ProductView>((await f.Service.CreateProductAsync(f.ProductInput(), Key(), default)).data);
-        var platform = await f.AddActor(UserRole.PlatformAdmin, true); var service = f.For(platform.User, platform.Session);
-        var review = new CatalogService(f.UnitOfWork, new ActorContext(platform.User, platform.Session));
-        await AssertStatus(400, () => review.GetReviewQueueAsync(new(), default));
-        var queue = Assert.IsType<DataListResponse<ReviewQueueItem>>((await review.GetReviewQueueAsync(new(), default, f.Actor.OrganizationId)).data);
-        Assert.Equal(pending.Id, Assert.Single(queue.Items).Id);
-        Assert.Empty(Assert.IsType<DataListResponse<ReviewQueueItem>>((await review.GetReviewQueueAsync(new(), default, platform.User.OrganizationId)).data).Items);
-        var key = Key(); var input = new ReviewRequest { Approved = true, Reason = "Verified metadata" };
-        await review.ReviewProductAsync(pending.Id, input, key, default);
-        await review.ReviewProductAsync(pending.Id, input, key, default);
-        var record = await f.Context.Set<Product>().AsNoTracking().SingleAsync(x => x.Id == pending.Id);
-        Assert.False(record.PendingReview); Assert.True(record.IsActive); Assert.Null(record.SyncedOn); Assert.Equal(platform.User.Id, record.ReviewedBy);
-        Assert.Empty(Assert.IsType<DataListResponse<ReviewQueueItem>>((await review.GetReviewQueueAsync(new(), default, f.Actor.OrganizationId)).data).Items);
-        input.Approved = false;
-        await AssertStatus(409, () => review.ReviewProductAsync(pending.Id, input, key, default));
-        await AssertStatus(409, () => review.ReviewProductAsync(f.Product.Id, input, key, default));
-        var audit = await f.Context.Set<AuditEvent>().SingleAsync(x => x.Action == "Product.Approved");
-        Assert.Equal(f.Actor.OrganizationId, audit.OrganizationId); Assert.Equal(f.Store.Id, audit.LocationId); Assert.Equal(platform.User.Id, audit.ActorId);
-        await service.DeleteProductAsync(pending.Id, Key(), default);
-        f.Context.ChangeTracker.Clear();
-        var synced = await f.Context.Set<Product>().SingleAsync(x => x.Id == f.Product.Id); synced.SyncedOn = DateTime.UtcNow;
-        await f.Context.SaveChangesAsync();
-        await AssertStatus(409, () => service.DeleteProductAsync(synced.Id, Key(), default));
-    }
-
-    [Fact]
-    public async Task PlatformReviewsRealCashierSubmissionsInTwoOrganizationsWithoutCrossTenantAccessForAdmins()
-    {
-        using var f = await Fixture.Create();
-        var firstProduct = Assert.IsType<ProductView>((await f.Service.CreateProductAsync(f.ProductInput(), Key(), default)).data);
-        var platform = await f.AddActor(UserRole.PlatformAdmin, true); var service = f.For(platform.User, platform.Session);
-        var organization = Assert.IsType<OrganizationView>((await service.SaveOrganizationAsync(null, new() { Name = "Second tenant" }, Key(), default)).data);
-        var store = Assert.IsType<StoreView>((await service.SaveStoreAsync(organization.Id, null, new() { Name = "Store", Address = "Road", IsActive = true }, Key(), default)).data);
-        var register = Assert.IsType<RegisterView>((await service.SaveRegisterAsync(store.Id, null, new() { Name = "Register" }, Key(), default)).data);
-        var account = Assert.IsType<AccountView>((await service.CreateAccountAsync(organization.Id, TenantAccount(UserRole.Cashier, [store.Id], [register.Id]), Key(), default)).data);
-        var cashier = await f.Context.Set<User>().SingleAsync(x => x.Id == account.Id);
-        var session = new Session { UserId = cashier.Id, RefreshTokenHash = Guid.NewGuid().ToString(), ExpiresOn = DateTime.UtcNow.AddHours(1) };
-        f.Context.Add(session); await f.Context.SaveChangesAsync();
-        var input = TenantProduct(store.Id); input.RegisterId = register.Id;
-        var secondProduct = Assert.IsType<ProductView>((await f.For(cashier, session).CreateProductAsync(input, Key(), default)).data);
-        var review = new CatalogService(f.UnitOfWork, new ActorContext(platform.User, platform.Session));
-        foreach (var target in new[] { (Organization: f.Actor.OrganizationId, Product: firstProduct.Id), (Organization: organization.Id, Product: secondProduct.Id) })
-        {
-            var queue = Assert.IsType<DataListResponse<ReviewQueueItem>>((await review.GetReviewQueueAsync(new(), default, target.Organization)).data);
-            Assert.Equal(target.Product, Assert.Single(queue.Items).Id);
-            await review.ReviewProductAsync(target.Product, new() { Approved = target.Product == firstProduct.Id, Reason = "Inspected metadata" }, Key(), default);
-            var saved = await f.Context.Set<Product>().AsNoTracking().SingleAsync(x => x.Id == target.Product);
-            Assert.Equal(platform.User.Id, saved.ReviewedBy); Assert.False(saved.PendingReview); Assert.Null(saved.SyncedOn);
-            Assert.Equal(target.Product == firstProduct.Id, saved.IsActive);
-            var audit = await f.Context.Set<AuditEvent>().SingleAsync(x => x.EntityId == target.Product && (x.Action == "Product.Approved" || x.Action == "Product.Rejected"));
-            Assert.Equal(target.Organization, audit.OrganizationId); Assert.Equal(platform.User.Id, audit.ActorId);
-        }
-        var admin = await f.AddActor(UserRole.Admin);
-        var tenantReview = new CatalogService(f.UnitOfWork, new ActorContext(admin.User, admin.Session));
-        await AssertStatus(404, () => tenantReview.ReviewProductAsync(secondProduct.Id, new() { Approved = true, Reason = "Invalid cross-tenant request" }, Key(), default));
-    }
-
-    [Fact]
-    public async Task PlatformReviewRejectsCorruptProductOriginAndTenantReviewKeepsItsScope()
-    {
-        using var f = await Fixture.Create(); var platform = await f.AddActor(UserRole.PlatformAdmin, true);
-        var foreignStore = new Location { OrganizationId = platform.User.OrganizationId, Name = "Foreign", IsActive = true };
-        var invalid = new Product { OrganizationId = f.Actor.OrganizationId, SubmittedAtLocationId = foreignStore.Id, CategoryId = f.Product.CategoryId, Name = "Invalid origin", Sku = "INVALID", PendingReview = true };
-        f.Context.AddRange(foreignStore, invalid); await f.Context.SaveChangesAsync();
-        var review = new CatalogService(f.UnitOfWork, new ActorContext(platform.User, platform.Session));
-        await AssertStatus(400, () => review.ReviewProductAsync(invalid.Id, new() { Approved = true, Reason = "Review" }, Key(), default));
-        await AssertStatus(404, () => f.For(platform.User, platform.Session).DeleteProductAsync(invalid.Id, Key(), default));
-        var admin = await f.AddActor(UserRole.Admin);
-        var tenantReview = new CatalogService(f.UnitOfWork, new ActorContext(admin.User, admin.Session));
-        await AssertStatus(403, () => tenantReview.GetReviewQueueAsync(new(), default, platform.User.OrganizationId));
-        var validPending = Assert.IsType<ProductView>((await f.Service.CreateProductAsync(f.ProductInput(), Key(), default)).data);
-        var manager = await f.AddActor(UserRole.Manager);
-        var managerReview = new CatalogService(f.UnitOfWork, new ActorContext(manager.User, manager.Session));
-        await AssertStatus(403, () => managerReview.ReviewProductAsync(validPending.Id, new() { Approved = true, Reason = "Review" }, Key(), default));
-    }
-
-    [Fact]
     public async Task PlatformRetriesBindActorTargetAndPayloadAndKeepCredentialsPrivate()
     {
         using var f = await Fixture.Create(); var platform = await f.AddActor(UserRole.PlatformAdmin, true); var service = f.For(platform.User, platform.Session);
@@ -243,10 +163,6 @@ public partial class AlphaWorkflowTests
         await AssertStatus(403, () => service.DeleteDraftAsync(draft.Id, new() { ExpectedRevision = draft.Revision }, Key(), default));
         await AssertStatus(403, () => service.LookupProductAsync(f.Register.Id, "COFFEE", default));
         await AssertStatus(403, () => service.SelectStoreAsync(new() { StoreId = f.Store.Id }, Key(), default));
-        var legacy = new CatalogService(f.UnitOfWork, new ActorContext(platform.User, platform.Session));
-        await AssertStatus(403, () => legacy.SaveProductAsync(f.Product.Id, new(), Key(), default));
-        await AssertStatus(403, () => legacy.AdjustStockAsync(f.Store.Id, f.Product.Id, new(), Key(), default));
-        await AssertStatus(403, () => legacy.MergeAsync(new(), Key(), default));
         Assert.Empty(await f.Context.Set<Sale>().ToListAsync()); Assert.Empty(await f.Context.Set<Payment>().ToListAsync());
     }
 
@@ -269,45 +185,4 @@ public partial class AlphaWorkflowTests
         Assert.False((await f.Context.Set<Session>().SingleAsync(x => x.Id == platform.Session.Id)).Revoked);
     }
 
-    [Fact]
-    public async Task PlatformMutationAndReviewRetriesStillRequireLiveSession()
-    {
-        using var f = await Fixture.Create();
-        var pending = Assert.IsType<ProductView>((await f.Service.CreateProductAsync(f.ProductInput(), Key(), default)).data);
-        var platform = await f.AddActor(UserRole.PlatformAdmin, true); var service = f.For(platform.User, platform.Session);
-        var review = new CatalogService(f.UnitOfWork, new ActorContext(platform.User, platform.Session));
-        var key = Key(); var model = new ReviewRequest { Approved = true, Reason = "Reviewed" };
-        await review.ReviewProductAsync(pending.Id, model, key, default);
-        f.Context.ChangeTracker.Clear();
-        (await f.Context.Set<Session>().SingleAsync(x => x.Id == platform.Session.Id)).Revoked = true;
-        await f.Context.SaveChangesAsync();
-        await AssertStatus(401, () => review.ReviewProductAsync(pending.Id, model, key, default));
-        await AssertStatus(401, () => service.SaveRegisterAsync(f.Store.Id, null, new() { Name = "Denied" }, Key(), default));
-    }
-
-    [Theory]
-    [InlineData("GET", "/api/v1/catalog/review-queue", true)]
-    [InlineData("POST", "/api/v1/catalog/products/11111111-1111-1111-1111-111111111111/review", true)]
-    [InlineData("DELETE", "/api/v1/catalog/products/11111111-1111-1111-1111-111111111111/review", false)]
-    [InlineData("POST", "/api/v1/catalog/products", false)]
-    [InlineData("PUT", "/api/v1/catalog/products/11111111-1111-1111-1111-111111111111", false)]
-    [InlineData("POST", "/api/v1/catalog/products/merge", false)]
-    [InlineData("POST", "/api/v1/catalog/locations/11111111-1111-1111-1111-111111111111/products/22222222-2222-2222-2222-222222222222/stock-adjustments", false)]
-    [InlineData("POST", "/api/v1/sales/11111111-1111-1111-1111-111111111111/payments", false)]
-    [InlineData("POST", "/api/v1/carts", false)]
-    [InlineData("POST", "/api/v1/catalog/products/not-an-id/review", false)]
-    public async Task PlatformMiddlewareAllowsOnlyExplicitLegacyCatalogReviewRoutes(string method, string path, bool allowed)
-    {
-        using var f = await Fixture.Create(); var platform = await f.AddActor(UserRole.PlatformAdmin, true);
-        var http = new DefaultHttpContext(); http.Request.Method = method; http.Request.Path = path; http.Response.Body = new MemoryStream();
-        http.User = new ClaimsPrincipal(new ClaimsIdentity(new[]
-        {
-            new Claim(JwtClaims.UserId, platform.User.Id.ToString()), new Claim(JwtClaims.OrganizationId, platform.User.OrganizationId.ToString()),
-            new Claim(JwtClaims.SessionId, platform.Session.Id.ToString()), new Claim(JwtClaims.Role, UserRole.PlatformAdmin.ToString())
-        }, "test"));
-        var reached = false;
-        var middleware = new SessionValidationMiddleware(_ => { reached = true; return Task.CompletedTask; });
-        await middleware.InvokeAsync(http, f.UnitOfWork);
-        Assert.Equal(allowed, reached); Assert.Equal(allowed ? 200 : 403, http.Response.StatusCode);
-    }
 }

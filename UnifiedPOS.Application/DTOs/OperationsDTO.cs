@@ -63,6 +63,8 @@ public static class OperationsDTO
     {
         public Guid LineId { get; set; }
         [Range(1, 999)] public int Quantity { get; set; }
+        // "restock" or "discard"; required when the sale took this line from tracked stock.
+        [RegularExpression("^(restock|discard)$")] public string? Disposition { get; set; }
     }
     public class RefundInput
     {

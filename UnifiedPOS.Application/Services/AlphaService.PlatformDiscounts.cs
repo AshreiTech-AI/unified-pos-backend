@@ -11,7 +11,7 @@ public sealed partial class AlphaService
 {
     public async Task<ResponseMessage> PlatformDiscountsAsync(Pagination page, CancellationToken ct)
     {
-        await PlatformDiscountAccessAsync(ct);
+        await AuthorizeDiscountAssignmentAsync(OrgId, ct);
         return ResponseMessage.Ok(await Repository.PlatformDiscountDirectoryAsync(page, ct));
     }
 
@@ -71,11 +71,11 @@ public sealed partial class AlphaService
     // New assignments start inactive: the organization (or PlatformAdmin on its behalf) opts in through activate.
     public async Task<ResponseMessage> AssignDiscountAsync(Guid id, DiscountAssignmentInput model, string key, CancellationToken ct)
     {
-        await PlatformDiscountAccessAsync(ct);
+        var organizationId = model?.OrganizationId is { } given && given != Guid.Empty ? given : throw DiscountValidation.Error("organizationId", "Organization id is required.");
+        await AuthorizeDiscountAssignmentAsync(organizationId, ct);
         return await MutateAsync("Alpha.PlatformDiscount.Assign", key, new { id, model }, async () =>
         {
-            await PlatformDiscountAccessAsync(ct);
-            var organizationId = model?.OrganizationId is { } given && given != Guid.Empty ? given : throw DiscountValidation.Error("organizationId", "Organization id is required.");
+            await AuthorizeDiscountAssignmentAsync(organizationId, ct);
             var row = await FindDiscountAsync(id, ct);
             var organization = await Repository.FindAsync<Organization>(x => x.Id == organizationId, ct) ?? throw PosException.Missing();
             await ValidateAssignmentTargetAsync(row, organization, ct);
@@ -127,6 +127,9 @@ public sealed partial class AlphaService
             return AssignmentFor(row, assignment, organization.Name);
         }, ct);
     }
+
+    private Task AuthorizeDiscountAssignmentAsync(Guid organizationId, CancellationToken ct) =>
+        Platform ? PlatformDiscountAccessAsync(ct) : AuthorizeOrganizationDiscountToggleAsync(organizationId, ct);
 
     private async Task AuthorizeOrganizationDiscountToggleAsync(Guid organizationId, CancellationToken ct)
     {

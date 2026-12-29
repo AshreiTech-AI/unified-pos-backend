@@ -16,8 +16,10 @@ public sealed partial class AlphaService
     {
         await CustomerReadScopeAsync(organizationId, ct);
         var search = string.IsNullOrWhiteSpace(page.SearchString) ? null : page.SearchString.Trim();
-        return ResponseMessage.Ok(await Repository.PageAsync<Customer, CustomerView>(x => x.OrganizationId == organizationId && x.DeletedOn == null &&
-            (search == null || x.Name.Contains(search) || (x.Phone != null && x.Phone.Contains(search))), x => MapCustomer(x), page, ct));
+        var result = await Repository.PageAsync<Customer, CustomerView>(x => x.OrganizationId == organizationId && x.DeletedOn == null &&
+            (search == null || x.Name.Contains(search) || (x.Phone != null && x.Phone.Contains(search))), x => MapCustomer(x), page, ct);
+        var members = (await Repository.LoyaltyMemberIdsAsync(result.Items.Select(x => x.Id).ToArray(), ct)).ToHashSet();
+        return ResponseMessage.Ok(new DataListResponse<CustomerView>(result.Items.Select(x => x with { IsLoyalty = members.Contains(x.Id) }).ToArray(), result.TotalCount, result.CurrentPage, result.PageSize));
     }
 
     public async Task<ResponseMessage> CustomerAsync(Guid id, CancellationToken ct)
@@ -26,7 +28,8 @@ public sealed partial class AlphaService
         // A customer outside the actor's organization is reported as missing, never as forbidden, to avoid confirming it exists.
         if (!Platform && customer.OrganizationId != OrgId) throw PosException.Missing();
         await CustomerReadScopeAsync(customer.OrganizationId, ct);
-        return ResponseMessage.Ok(MapCustomer(customer));
+        var member = (await Repository.LoyaltyMemberIdsAsync([id], ct)).Count > 0;
+        return ResponseMessage.Ok(MapCustomer(customer) with { IsLoyalty = member });
     }
 
     public Task<ResponseMessage> CreateCustomerAsync(Guid organizationId, CustomerInput model, string key, CancellationToken ct) => MutateAsync("Alpha.Customer.Create", key, new { organizationId, model }, async () =>

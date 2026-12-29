@@ -2,17 +2,11 @@
 
 # Unified POS backend
 
-Current endpoint usage and retirement decisions are in the [endpoint inventory](docs/ALPHA_ENDPOINT_INVENTORY.md). No routes were removed by the 2026-12-04 audit. Legacy APIs below are retained compatibility contracts, not the current general-retail alpha frontend flow. OpenAPI includes both; use ALPHA_API.md for supported alpha behavior.
+Current endpoint usage and retirement decisions are in the [endpoint inventory](docs/ALPHA_ENDPOINT_INVENTORY.md). Unused legacy routes were removed on 2026-12-29; use ALPHA_API.md for supported behavior.
 
-## Unified password login and cashier registers
+## Login
 
-`POST /api/v1/auth/login` accepts `userName` and `password` for Owner, Admin, Manager, and Cashier. Organization is resolved server-side from the globally unique normalized username. Apply the `UnifiedPasswordAndRegisterAssignments` migration before running this version. Existing duplicate normalized usernames must be resolved explicitly before that migration can succeed; it never merges accounts.
-
-Token responses include userId, organizationId, role, and optional registerId alongside access/refresh tokens. PIN login is retired (HTTP 410).
-
-Owner/Admin assign cashiers to locations, then replace register assignments using `PUT /api/v1/users/{id}/registers` with `{ "registerIds": [...] }` and an Idempotency-Key header. Assignments require active cashiers, registers, and organization locations. Duplicate pairs are prohibited by the join-table primary key; foreign keys reject missing users/registers.
-
-After password login, cashiers call `GET /api/v1/pos/available-registers`, then `POST /api/v1/pos/select-register` with `{ "registerId": "..." }`. Selection rejects unauthorized/inactive resources and conflicting open shifts. It revokes the old session and returns new tokens, which clients must replace together. Register operations require the selected register, an existing assignment, and the cashier's own shift. Bound sessions are checked against current assignments and active location/register state on every authenticated HTTP request.
+`POST /api/v1/auth/login` accepts `userName` and `password`. Organization is resolved server-side from the globally unique normalized username. Legacy cart, sale, shift, report, user, location, customer, catalog and POS routes and PIN login were removed on 2026-12-29; see the [endpoint inventory](docs/ALPHA_ENDPOINT_INVENTORY.md). The supported contract is [docs/ALPHA_API.md](docs/ALPHA_API.md).
 
 ## Initial Owner provisioning
 
@@ -37,7 +31,7 @@ POS backend in development, targeting .NET 10 and following the structure of `D:
 
 ## Scope
 
-The repository contains domain, application, persistence, and HTTP API implementations for the primary POS modules. The structural correction described in [the handover](docs/HANDOVER.md) has been implemented: individual entity and enum files, module DTO files, service interfaces, and named module repositories exposed through a unit of work. The API host exposes versioned endpoints for authentication, users, organizations, catalog, customers, shifts, carts, sales, reports, and POS bootstrap/change operations.
+The repository contains domain, application, persistence, and HTTP API implementations for the primary POS modules. The structural correction described in [the handover](docs/HANDOVER.md) has been implemented: individual entity and enum files, module DTO files, service interfaces, and named module repositories exposed through a unit of work. The API host exposes versioned endpoints for authentication, the alpha retail workflows and loyalty.
 
 Loyalty and Thrive integration are excluded. The supplied FSD is requirements input; the reference project determines code organization. The business workflows still require financial-policy and real-database verification before deployment.
 

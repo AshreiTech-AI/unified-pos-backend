@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.Authorization;
+﻿using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using UnifiedPOS.Application.Common;
 using static UnifiedPOS.Application.DTOs.AlphaDTO;
@@ -14,32 +14,32 @@ public sealed partial class AlphaController
     [ProducesResponseType(typeof(Envelope<DataListResponse<DiscountSummary>>), 200)]
     public Task<ResponseMessage> Discounts(Guid organizationId, [FromQuery] Pagination page, CancellationToken ct) => service.DiscountsAsync(organizationId, page, ct);
 
-    [Authorize(Roles = "PlatformAdmin")]
+    [Authorize(Roles = "PlatformAdmin,Owner,Admin")]
     [HttpGet("organizations/{organizationId:guid}/discounts/{id:guid}")]
     [ProducesResponseType(typeof(Envelope<DiscountView>), 200)]
     public Task<ResponseMessage> Discount(Guid organizationId, Guid id, CancellationToken ct) => service.DiscountAsync(organizationId, id, ct);
 
-    [Authorize(Roles = "PlatformAdmin")]
+    [Authorize(Roles = "PlatformAdmin,Owner,Admin")]
     [RequestSizeLimit(256 * 1024)]
     [HttpPost("organizations/{organizationId:guid}/discounts")]
-    [EndpointDescription("Deprecated: prefer POST platform/discounts. Creates an organization-owned Draft (assigned to this organization, inactive) that cannot be assigned elsewhere. Benefit.type selects one of 20 typed schemas. Monetary integers are organization currency minor units; percentages are integer basis points. Omitted optional sections use unrestricted defaults. No discount is applied. Requires UUID Idempotency-Key.")]
+    [EndpointDescription("Organization-owned discount: PlatformAdmin or the organization's Owner/Admin. Creates an organization-owned Draft (assigned to this organization, inactive) that cannot be assigned elsewhere. Benefit.type selects one of 20 typed schemas. Monetary integers are organization currency minor units; percentages are integer basis points. Omitted optional sections use unrestricted defaults. No discount is applied. Requires UUID Idempotency-Key.")]
     [ProducesResponseType(typeof(Envelope<DiscountView>), 200)]
     public Task<ResponseMessage> CreateDiscount(Guid organizationId, ConfigurationInput model, [FromHeader(Name = "Idempotency-Key")] string key, CancellationToken ct) => service.SaveDiscountAsync(organizationId, null, model, 0, key, ct);
 
-    [Authorize(Roles = "PlatformAdmin")]
+    [Authorize(Roles = "PlatformAdmin,Owner,Admin")]
     [RequestSizeLimit(256 * 1024)]
     [HttpPut("organizations/{organizationId:guid}/discounts/{id:guid}")]
-    [EndpointDescription("Deprecated for platform discounts (use PUT platform/discounts/{discountId}); edits organization-owned discounts only. Replace the complete configuration with expectedRevision. Omitted optional sections clear previous restrictions. Saving returns lifecycle to Draft. Archived configurations cannot change. Does not update organization-wide exclusions.")]
+    [EndpointDescription("Platform templates use PUT platform/discounts/{discountId}; this edits organization-owned discounts only. Replace the complete configuration with expectedRevision. Omitted optional sections clear previous restrictions. Saving returns lifecycle to Draft. Archived configurations cannot change. Does not update organization-wide exclusions.")]
     [ProducesResponseType(typeof(Envelope<DiscountView>), 200)]
     public Task<ResponseMessage> UpdateDiscount(Guid organizationId, Guid id, UpdateInput model, [FromHeader(Name = "Idempotency-Key")] string key, CancellationToken ct) => service.SaveDiscountAsync(organizationId, id, model.Configuration, model.ExpectedRevision, key, ct);
 
-    [Authorize(Roles = "PlatformAdmin")]
+    [Authorize(Roles = "PlatformAdmin,Owner,Admin")]
     [HttpPost("organizations/{organizationId:guid}/discounts/{id:guid}/lifecycle")]
-    [EndpointDescription("Deprecated: prefer platform lifecycle and organization activate/deactivate. active/paused toggle only this organization's assignment (paused reads back as configured); draft/configured/archived change the template and are accepted only for organization-owned discounts. Archive is terminal and preserves history/references. No hard-delete endpoint exists.")]
+    [EndpointDescription("Organization lifecycle for PlatformAdmin and Owner/Admin. active/paused toggle only this organization's assignment (paused reads back as configured); draft/configured/archived change the template and are accepted only for organization-owned discounts. Archive is terminal and preserves history/references. No hard-delete endpoint exists.")]
     [ProducesResponseType(typeof(Envelope<DiscountView>), 200)]
     public Task<ResponseMessage> DiscountLifecycle(Guid organizationId, Guid id, LifecycleInput model, [FromHeader(Name = "Idempotency-Key")] string key, CancellationToken ct) => service.DiscountLifecycleAsync(organizationId, id, model, key, ct);
 
-    [Authorize(Roles = "PlatformAdmin")]
+    [Authorize(Roles = "PlatformAdmin,Owner,Admin")]
     [HttpGet("organizations/{organizationId:guid}/discounts/{id:guid}/versions")]
     [EndpointDescription("Immutable configuration and lifecycle snapshots, newest revision first. Standard page bounds; searchString is not supported on history.")]
     [ProducesResponseType(typeof(Envelope<DataListResponse<VersionView>>), 200)]

@@ -1,5 +1,10 @@
 # Backend endpoint inventory and alpha retirement audit
 
+## Legacy removal (2026-12-29)
+
+The product owner asked for unused APIs to be removed. This supersedes the retention decision below. Removed: `/api/v1/carts`, `/sales`, `/shifts`, `/reports`, `/users`, `/locations`, `/customers`, `/catalog` (including product review), `/pos`, and `POST /auth/pin`, with their services. Database tables, migrations, entities and stored history are unchanged. Loyalty, auth login/refresh/logout and every `/api/v1/alpha` route remain. Any external client of a removed route now receives 404.
+
+
 Audited 2026-12-04 (Asia/Karachi). Backend HEAD `078b7e848dab57d8585bd8742206dbc61cfb600f` and frontend HEAD `bd535f760bda023e38a8bebd3258ba242fc6458c`, including working-tree category API changes. These hashes identify the inspected bases, not a deployment. Frontend was read only. No live acceptance runner, financial operation, migration or database mutation was executed.
 
 ## Decision

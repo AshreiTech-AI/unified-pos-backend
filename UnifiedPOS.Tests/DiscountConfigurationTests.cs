@@ -66,11 +66,11 @@ public partial class AlphaWorkflowTests
     }
 
     [Theory]
-    [InlineData(UserRole.Owner)] [InlineData(UserRole.Admin)] [InlineData(UserRole.Manager)] [InlineData(UserRole.Cashier)]
-    public async Task DiscountManagementDeniesEveryTenantPersona(UserRole role)
+    [InlineData(UserRole.Manager)] [InlineData(UserRole.Cashier)]
+    public async Task DiscountManagementDeniesStorePersonas(UserRole role)
     {
         using var f = await Fixture.Create(); var actor = await f.AddActor(role); var service = f.For(actor.User, actor.Session); var org = actor.User.OrganizationId;
-        // Tenant administrators and managers may read the summary directory; everything else stays platform-only.
+        // Managers may read the summary directory; configuration belongs to administrators.
         if (role == UserRole.Cashier) await AssertDiscountStatus(403, () => service.DiscountsAsync(org, new(), default));
         await AssertDiscountStatus(403, () => service.DiscountAsync(org, Guid.NewGuid(), default));
         await AssertDiscountStatus(403, () => service.SaveDiscountAsync(org, null, BasicDiscount(), 0, Key(), default));
@@ -81,11 +81,27 @@ public partial class AlphaWorkflowTests
         await AssertDiscountStatus(403, () => service.DiscountPolicyHistoryAsync(org, new(), default));
     }
 
+    [Theory]
+    [InlineData(UserRole.Owner)] [InlineData(UserRole.Admin)]
+    public async Task OrganizationAdministratorsManageOnlyTheirOwnDiscounts(UserRole role)
+    {
+        using var f = await Fixture.Create(); var actor = await f.AddActor(role); var outsider = await f.AddActor(role, true);
+        var service = f.For(actor.User, actor.Session); var org = actor.User.OrganizationId;
+        var saved = DiscountData<DiscountView>(await service.SaveDiscountAsync(org, null, BasicDiscount(), 0, Key(), default));
+        Assert.Equal(org, saved.OrganizationId);
+        Assert.Equal(saved.Id, DiscountData<DiscountView>(await service.DiscountAsync(org, saved.Id, default)).Id);
+        await AssertDiscountStatus(403, () => f.For(outsider.User, outsider.Session).DiscountAsync(org, saved.Id, default));
+        await AssertDiscountStatus(403, () => f.For(outsider.User, outsider.Session).SaveDiscountAsync(org, null, BasicDiscount("Foreign"), 0, Key(), default));
+        await AssertDiscountStatus(403, () => service.SaveDiscountPolicyAsync(org, new() { ProductIds = [] }, Key(), default));
+    }
+
     [Fact]
-    public void DiscountHttpActionsHavePlatformOnlyAuthorization()
+    public void DiscountHttpActionsSeparatePlatformPolicyFromOrganizationDiscounts()
     {
         Assert.Equal("PlatformAdmin,Owner,Admin,Manager", typeof(AlphaController).GetMethod("Discounts")!.GetCustomAttribute<AuthorizeAttribute>()!.Roles);
-        var actions = new[] { "Discount", "CreateDiscount", "UpdateDiscount", "DiscountLifecycle", "DiscountVersions", "DiscountExclusions", "SaveDiscountExclusions", "DiscountExclusionVersions" };
+        foreach (var action in new[] { "Discount", "CreateDiscount", "UpdateDiscount", "DiscountLifecycle", "DiscountVersions" })
+            Assert.Equal("PlatformAdmin,Owner,Admin", typeof(AlphaController).GetMethod(action)!.GetCustomAttribute<AuthorizeAttribute>()!.Roles);
+        var actions = new[] { "DiscountExclusions", "SaveDiscountExclusions", "DiscountExclusionVersions" };
         foreach (var action in actions) Assert.Equal("PlatformAdmin", typeof(AlphaController).GetMethod(action)!.GetCustomAttribute<AuthorizeAttribute>()!.Roles);
     }
 

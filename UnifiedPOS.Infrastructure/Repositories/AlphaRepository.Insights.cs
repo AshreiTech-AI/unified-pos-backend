@@ -19,7 +19,7 @@ public sealed partial class AlphaRepository
     // Every sellable organization product, left-joined to this store's stock row; products without a row are "untracked".
     public async Task<DataListResponse<StockView>> StockAsync(Guid organizationId, Guid storeId, string? search, bool lowStockOnly, Pagination page, CancellationToken ct)
     {
-        var products = context.Set<Product>().AsNoTracking().Where(p => p.OrganizationId == organizationId && p.MergedIntoId == null && p.MinimumAge == 0 &&
+        var products = context.Set<Product>().AsNoTracking().Where(p => p.OrganizationId == organizationId && p.MergedIntoId == null && p.MinimumAge == 0 && !p.HasVariants &&
             (search == null || p.Name.Contains(search) || p.Sku.Contains(search) || p.Barcode == search));
         var rows = from p in products
                    join s in context.Set<StoreStock>().AsNoTracking().Where(s => s.LocationId == storeId) on p.Id equals s.ProductId into stock

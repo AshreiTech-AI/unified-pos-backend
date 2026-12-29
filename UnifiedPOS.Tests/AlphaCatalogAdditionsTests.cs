@@ -1,0 +1,139 @@
+using Microsoft.EntityFrameworkCore;
+using UnifiedPOS.Application.Common;
+using UnifiedPOS.Domain.Entities;
+using UnifiedPOS.Domain.Enums;
+using Xunit;
+using static UnifiedPOS.Application.DTOs.AlphaDTO;
+using static UnifiedPOS.Application.DTOs.CatalogAdditionsDTO;
+using static UnifiedPOS.Application.DTOs.OperationsDTO;
+
+namespace UnifiedPOS.Tests;
+
+public partial class AlphaWorkflowTests
+{
+    private static T Data<T>(ResponseMessage response) => Assert.IsType<T>(response.data);
+
+    [Fact]
+    public async Task CategoriesAreUniqueRevisionControlledAndProtectedWhileUsed()
+    {
+        using var f = await Fixture.Create();
+        var admin = await f.AddActor(UserRole.Admin);
+        var service = f.For(admin.User, admin.Session);
+        var organizationId = f.Actor.OrganizationId;
+
+        var created = Data<CategoryView>(await service.CreateCategoryAsync(organizationId, new() { Name = " Drinks " }, Key(), default));
+        Assert.Equal("Drinks", created.Name);
+        await AssertStatus(409, () => service.CreateCategoryAsync(organizationId, new() { Name = "drinks" }, Key(), default));
+        await AssertStatus(403, () => f.Service.CreateCategoryAsync(organizationId, new() { Name = "Cashier" }, Key(), default));
+
+        var renamed = Data<CategoryView>(await service.UpdateCategoryAsync(created.Id, new() { Name = "Beverages", ExpectedRevision = 1 }, Key(), default));
+        Assert.Equal(2, renamed.Revision);
+        await AssertStatus(409, () => service.UpdateCategoryAsync(created.Id, new() { Name = "Stale", ExpectedRevision = 1 }, Key(), default));
+        await service.DeleteCategoryAsync(created.Id, new() { ExpectedRevision = 2 }, Key(), default);
+
+        var used = (await f.Context.Set<Category>().SingleAsync()).Id;
+        await AssertStatus(409, () => service.DeleteCategoryAsync(used, new() { ExpectedRevision = 1 }, Key(), default));
+    }
+
+    [Fact]
+    public async Task ImportCreatesVariantsWithOpeningStockOrNothingAtAll()
+    {
+        using var f = await Fixture.Create();
+        var admin = await f.AddActor(UserRole.Admin);
+        var service = f.For(admin.User, admin.Session);
+        var organizationId = f.Actor.OrganizationId;
+        var shirt = new ImportProductInput
+        {
+            Name = "Shirt", Category = "Clothing",
+            Variants =
+            [
+                new() { Sku = "S-RM", Attributes = new() { ["Color"] = "Red", ["Size"] = "M" }, PriceCents = 200, Stock = [new() { StoreId = f.Store.Id, Quantity = 4 }] },
+                new() { Attributes = new() { ["Color"] = "Blue", ["Size"] = "M" }, PriceCents = 180 }
+            ]
+        };
+        var duplicate = new ImportProductInput { Name = "Coffee", Category = "General" };
+
+        var failed = Data<ProductImportView>(await service.ImportProductsAsync(organizationId, new() { Products = [shirt, duplicate] }, Key(), default));
+        Assert.False(failed.Saved);
+        Assert.Equal(1, failed.Failed);
+        Assert.Equal(1, await f.Context.Set<Product>().CountAsync());
+
+        var checkedOnly = Data<ProductImportView>(await service.ImportProductsAsync(organizationId, new() { Products = [shirt], DryRun = true }, Key(), default));
+        Assert.False(checkedOnly.Saved);
+        Assert.Equal("valid", checkedOnly.Items.Single().Status);
+        Assert.Equal(1, await f.Context.Set<Product>().CountAsync());
+
+        var saved = Data<ProductImportView>(await service.ImportProductsAsync(organizationId, new() { Products = [shirt, duplicate], SkipExisting = true }, Key(), default));
+        Assert.True(saved.Saved);
+        Assert.Equal((1, 1), (saved.Created, saved.Existing));
+        f.Context.ChangeTracker.Clear();
+        var parent = await f.Context.Set<Product>().SingleAsync(x => x.HasVariants);
+        var variants = await f.Context.Set<Product>().Where(x => x.ParentProductId == parent.Id).OrderBy(x => x.Name).ToListAsync();
+        Assert.Equal(["Shirt (Blue / M)", "Shirt (Red / M)"], variants.Select(x => x.Name));
+        Assert.StartsWith("AUTO-", variants[0].Sku);
+        Assert.Equal("PKR", variants[1].Currency);
+        Assert.Equal(4, (await f.Context.Set<StoreStock>().SingleAsync(x => x.ProductId == variants[1].Id)).Quantity);
+        var view = Data<ProductView>(await service.ProductAsync(variants[1].Id, default));
+        Assert.Equal("Red", view.Attributes!["color"]);
+
+        // The parent only groups its variants: it cannot be stocked, sold or looked up.
+        await AssertStatus(404, () => service.AdjustStockAsync(f.Store.Id, new() { ProductId = parent.Id, QuantityDelta = 1, Reason = "received" }, Key(), default));
+        await AssertStatus(404, () => f.Service.LookupProductAsync(f.Register.Id, parent.Sku, default));
+        await AssertStatus(403, () => f.Service.ImportProductsAsync(organizationId, new() { Products = [shirt] }, Key(), default));
+    }
+
+    [Fact]
+    public async Task WarehouseReceiptsDivideStockAndTransfersNeverGoNegative()
+    {
+        using var f = await Fixture.Create();
+        var admin = await f.AddActor(UserRole.Admin);
+        var service = f.For(admin.User, admin.Session);
+        var organizationId = f.Actor.OrganizationId;
+
+        var balance = Data<WarehouseBalanceView>(await service.ReceiveIntoWarehouseAsync(organizationId,
+            new() { ProductId = f.Product.Id, Quantity = 100, Allocations = [new() { StoreId = f.Store.Id, Quantity = 60 }] }, Key(), default));
+        Assert.Equal(40, balance.OnHand);
+        await AssertStatus(400, () => service.ReceiveIntoWarehouseAsync(organizationId,
+            new() { ProductId = f.Product.Id, Quantity = 1, Allocations = [new() { StoreId = f.Store.Id, Quantity = 2 }] }, Key(), default));
+        await AssertStatus(409, () => service.TransferStockAsync(organizationId,
+            new() { Lines = [new() { ProductId = f.Product.Id, StoreId = f.Store.Id, Quantity = 41 }] }, Key(), default));
+        await service.TransferStockAsync(organizationId, new() { Lines = [new() { ProductId = f.Product.Id, StoreId = f.Store.Id, Quantity = 40 }] }, Key(), default);
+
+        f.Context.ChangeTracker.Clear();
+        Assert.Equal(0, (await f.Context.Set<WarehouseStock>().SingleAsync()).Quantity);
+        Assert.Equal(100, (await f.Context.Set<StoreStock>().SingleAsync()).Quantity);
+        Assert.Equal(3, await f.Context.Set<WarehouseMovement>().CountAsync());
+        await AssertStatus(403, () => f.Service.TransferStockAsync(organizationId, new() { Lines = [new() { ProductId = f.Product.Id, StoreId = f.Store.Id, Quantity = 1 }] }, Key(), default));
+    }
+
+    [Fact]
+    public async Task SalesDeductTrackedStockAndRefundsRestockOnlyWhenChosen()
+    {
+        using var f = await Fixture.Create();
+        var admin = await f.AddActor(UserRole.Admin);
+        var manager = f.For(admin.User, admin.Session);
+        await manager.AdjustStockAsync(f.Store.Id, new() { ProductId = f.Product.Id, QuantityDelta = 3, Reason = "received" }, Key(), default);
+
+        var first = Guid.NewGuid();
+        await f.Service.SaveDraftAsync(first, f.Input(), Key(), default);
+        var key = Key();
+        await f.Service.CompleteDraftAsync(first, new() { ExpectedRevision = 1 }, key, default);
+        await f.Service.CompleteDraftAsync(first, new() { ExpectedRevision = 1 }, key, default);
+        f.Context.ChangeTracker.Clear();
+        Assert.Equal(1, (await f.Context.Set<StoreStock>().SingleAsync()).Quantity);
+
+        // Two more units are needed than the single one left.
+        var second = Guid.NewGuid();
+        await f.Service.SaveDraftAsync(second, f.Input(), Key(), default);
+        await AssertStatus(409, () => f.Service.CompleteDraftAsync(second, new() { ExpectedRevision = 1 }, Key(), default));
+        f.Context.ChangeTracker.Clear();
+        Assert.Null((await f.Context.Set<CheckoutDraft>().SingleAsync(x => x.Id == second)).CompletedOn);
+
+        var line = await f.Context.Set<CheckoutDraftLine>().AsNoTracking().SingleAsync(x => x.CheckoutDraftId == first);
+        await AssertStatus(400, () => manager.RefundSaleAsync(first, new() { Lines = [new() { LineId = line.Id, Quantity = 1 }], Reason = "Returned" }, Key(), default));
+        await manager.RefundSaleAsync(first, new() { Lines = [new() { LineId = line.Id, Quantity = 1, Disposition = "restock" }], Reason = "Returned" }, Key(), default);
+        await manager.RefundSaleAsync(first, new() { ExpectedRevision = 1, Lines = [new() { LineId = line.Id, Quantity = 1, Disposition = "discard" }], Reason = "Damaged" }, Key(), default);
+        f.Context.ChangeTracker.Clear();
+        Assert.Equal(2, (await f.Context.Set<StoreStock>().SingleAsync()).Quantity);
+    }
+}

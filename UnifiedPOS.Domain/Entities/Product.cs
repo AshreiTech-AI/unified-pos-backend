@@ -11,6 +11,9 @@ namespace UnifiedPOS.Domain.Entities
         public Guid CategoryId { get; set; }
         public Category Category { get; set; } = null!;
         public Guid? ParentProductId { get; set; }
+        // A parent of variants groups them and is never sold or stocked itself.
+        public bool HasVariants { get; set; }
+        public string? VariantAttributesJson { get; set; }
         public string Name { get; set; } = "";
         public string Sku { get; set; } = "";
         public string? Barcode { get; set; }

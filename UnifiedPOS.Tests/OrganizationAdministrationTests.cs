@@ -105,9 +105,6 @@ public partial class AlphaWorkflowTests
         await AssertStatus(403, () => service.ProductAsync(product.Id, default));
         await AssertStatus(404, () => service.ProductsAsync(f.Actor.OrganizationId, store.Id, "pending", new(), default));
         await AssertStatus(400, () => service.AssignRegisterCashiersAsync(f.Store.Id, f.Register.Id, new() { CashierIds = [foreign.User.Id] }, Key(), default));
-        var review = new CatalogService(f.UnitOfWork, new ActorContext(admin.User, admin.Session));
-        await AssertStatus(403, () => review.GetReviewQueueAsync(new(), default, foreign.User.OrganizationId));
-        await AssertStatus(404, () => review.ReviewProductAsync(product.Id, new() { Approved = true, Reason = "No" }, Key(), default));
         foreach (var targetRole in new[] { UserRole.Owner, UserRole.Admin, UserRole.PlatformAdmin })
         {
             await AssertStatus(403, () => service.CreateAccountAsync(f.Actor.OrganizationId, TenantAccount(targetRole, []), Key(), default));
@@ -128,43 +125,6 @@ public partial class AlphaWorkflowTests
         input.RegisterId = null; input.ConfirmedSimilarIds = [product.Id];
         await AssertStatus(400, () => service.CreateProductAsync(input, Key(), default));
         await AssertStatus(403, () => service.DeleteRecordAsync("user", admin.User.Id, Key(), default));
-    }
-
-    [Theory]
-    [InlineData(UserRole.Owner)]
-    [InlineData(UserRole.Admin)]
-    public async Task OrganizationAdminReviewStatusIsPersistentAndIndependentOfSync(UserRole role)
-    {
-        using var f = await Fixture.Create();
-        var pending = Assert.IsType<ProductView>((await f.Service.CreateProductAsync(f.ProductInput(), Key(), default)).data);
-        Assert.Equal("pending", pending.ReviewStatus);
-        var admin = await f.AddActor(role); var service = f.For(admin.User, admin.Session);
-        var review = new CatalogService(f.UnitOfWork, new ActorContext(admin.User, admin.Session));
-        Assert.Equal(pending.Id, Assert.Single(Assert.IsType<DataListResponse<ReviewQueueItem>>((await review.GetReviewQueueAsync(new(), default)).data).Items).Id);
-        await AssertStatus(400, () => review.ReviewProductAsync(pending.Id, new() { Approved = true, Reason = " " }, Key(), default));
-        var key = Key(); var model = new ReviewRequest { Approved = true, Reason = "Checked" };
-        await review.ReviewProductAsync(pending.Id, model, key, default);
-        await review.ReviewProductAsync(pending.Id, model, key, default);
-        var detail = Assert.IsType<ProductView>((await service.ProductAsync(pending.Id, default)).data);
-        Assert.Equal("approved", detail.ReviewStatus); Assert.Equal("pending", detail.SyncStatus);
-        Assert.Equal("approved", Assert.IsType<ProductView>((await f.Service.LookupProductAsync(f.Register.Id, "NEW", default)).data).ReviewStatus);
-        var list = Assert.IsType<DataListResponse<ProductView>>((await service.ProductsAsync(f.Actor.OrganizationId, null, "pending", new(), default)).data);
-        Assert.Equal("approved", list.Items.Single(x => x.Id == pending.Id).ReviewStatus);
-        Assert.Equal("not-required", list.Items.Single(x => x.Id == f.Product.Id).ReviewStatus);
-        Assert.Single(await f.Context.Set<AuditEvent>().Where(x => x.Action == "Product.Approved" && x.ActorId == admin.User.Id && x.OrganizationId == f.Actor.OrganizationId && x.LocationId == f.Store.Id).ToListAsync());
-        var second = f.ProductInput(); second.Name = "Tea"; second.Sku = "TEA"; second.Barcode = "TEA";
-        var rejected = Assert.IsType<ProductView>((await f.Service.CreateProductAsync(second, Key(), default)).data);
-        await review.ReviewProductAsync(rejected.Id, new() { Approved = false, Reason = "Incorrect" }, Key(), default);
-        Assert.Equal("rejected", Assert.IsType<ProductView>((await service.ProductAsync(rejected.Id, default)).data).ReviewStatus);
-        f.Context.ChangeTracker.Clear();
-        var synced = await f.Context.Set<Product>().SingleAsync(x => x.Id == pending.Id); synced.SyncedOn = DateTime.UtcNow;
-        await f.Context.SaveChangesAsync();
-        var syncedView = Assert.IsType<ProductView>((await service.ProductAsync(pending.Id, default)).data);
-        Assert.Equal("synced", syncedView.SyncStatus); Assert.Equal("approved", syncedView.ReviewStatus);
-        await AssertStatus(409, () => service.DeleteProductAsync(pending.Id, Key(), default));
-        (await f.Context.Set<Session>().SingleAsync(x => x.Id == admin.Session.Id)).Revoked = true; await f.Context.SaveChangesAsync();
-        await AssertStatus(401, () => review.ReviewProductAsync(pending.Id, model, key, default));
-        await AssertStatus(401, () => review.GetReviewQueueAsync(new(), default));
     }
 
     [Theory]
@@ -195,77 +155,4 @@ public partial class AlphaWorkflowTests
         input.Name = "Replay";
         await AssertStatus(401, () => service.SaveRegisterAsync(f.Store.Id, null, input, key, default));
     }
-    [Fact]
-    public async Task ManagerReviewRetriesRequireActiveSelectedAssignedStoreAndUnchangedScope()
-    {
-        using var f = await Fixture.Create();
-        var pending = Assert.IsType<ProductView>((await f.Service.CreateProductAsync(f.ProductInput(), Key(), default)).data);
-        var manager = await f.AddActor(UserRole.Manager); var service = f.For(manager.User, manager.Session);
-        var review = new CatalogService(f.UnitOfWork, new ActorContext(manager.User, manager.Session));
-        var key = Key(); var input = new ReviewRequest { Approved = true, Reason = "Reviewed" };
-        await AssertStatus(403, () => review.ReviewProductAsync(pending.Id, input, key, default));
-        await service.SelectStoreAsync(new() { StoreId = f.Store.Id }, Key(), default);
-        await review.ReviewProductAsync(pending.Id, input, key, default);
-        await review.ReviewProductAsync(pending.Id, input, key, default);
-        f.Context.ChangeTracker.Clear();
-        (await f.Context.Set<Location>().SingleAsync(x => x.Id == f.Store.Id)).IsActive = false; await f.Context.SaveChangesAsync();
-        await AssertStatus(403, () => review.ReviewProductAsync(pending.Id, input, key, default));
-        (await f.Context.Set<Location>().SingleAsync(x => x.Id == f.Store.Id)).IsActive = true;
-        f.Context.RemoveRange(await f.Context.Set<UserLocation>().Where(x => x.UserId == manager.User.Id).ToListAsync()); await f.Context.SaveChangesAsync();
-        await AssertStatus(403, () => review.ReviewProductAsync(pending.Id, input, key, default));
-    }
-
-    [Theory]
-    [InlineData(UserRole.Owner)]
-    [InlineData(UserRole.Admin)]
-    public async Task LegacyRegisterAndCashierAssignmentRoutesFollowOrganizationHierarchy(UserRole role)
-    {
-        using var f = await Fixture.Create(); var admin = await f.AddActor(role);
-        var context = new ActorContext(admin.User, admin.Session);
-        var registers = new OrganizationService(f.UnitOfWork, context);
-        var input = new UnifiedPOS.Application.DTOs.OrganizationDTO.RegisterRequest { Name = "Legacy", IsActive = true };
-        var key = Key();
-        var register = Assert.IsType<UnifiedPOS.Application.DTOs.OrganizationDTO.RegisterResponse>((await registers.SaveRegisterAsync(f.Store.Id, null, input, key, default)).data);
-        await registers.SaveRegisterAsync(f.Store.Id, register.Id, input, Key(), default);
-        await registers.SaveRegisterAsync(f.Store.Id, null, input, key, default);
-        Assert.Equal(1, await f.Context.Set<Register>().CountAsync(x => x.Name == "Legacy"));
-        var users = new UserService(f.UnitOfWork, context, new Microsoft.AspNetCore.Identity.PasswordHasher<User>(), f.For(admin.User, admin.Session));
-        await users.SetRegistersAsync(f.Actor.Id, new() { RegisterIds = [register.Id] }, Key(), default);
-        Assert.True((await f.Context.Set<Session>().AsNoTracking().SingleAsync(x => x.Id == f.Session.Id)).Revoked);
-        var other = await f.AddActor(UserRole.Cashier, true);
-        await AssertStatus(404, () => users.SetRegistersAsync(other.User.Id, new() { RegisterIds = [register.Id] }, Key(), default));
-        var foreignStore = new Location { OrganizationId = other.User.OrganizationId, Name = "Foreign", IsActive = true };
-        f.Context.Add(foreignStore); await f.Context.SaveChangesAsync();
-        await AssertStatus(404, () => registers.SaveRegisterAsync(foreignStore.Id, null, input, Key(), default));
-    }
-
-    [Theory]
-    [InlineData(UserRole.Owner)]
-    [InlineData(UserRole.Admin)]
-    public async Task OrganizationAdminsReviewCashierProductsAcrossTwoStores(UserRole role)
-    {
-        using var f = await Fixture.Create();
-        var first = Assert.IsType<ProductView>((await f.Service.CreateProductAsync(f.ProductInput(), Key(), default)).data);
-        var store = new Location { OrganizationId = f.Actor.OrganizationId, Name = "Second", IsActive = true };
-        var register = new Register { LocationId = store.Id, Name = "Second", IsActive = true };
-        var cashier = new User { OrganizationId = f.Actor.OrganizationId, Role = UserRole.Cashier, UserName = "second.cashier", NormalizedUserName = "SECOND.CASHIER" };
-        cashier.Locations.Add(new() { UserId = cashier.Id, LocationId = store.Id });
-        cashier.Registers.Add(new() { UserId = cashier.Id, RegisterId = register.Id });
-        var session = new Session { UserId = cashier.Id, RefreshTokenHash = Guid.NewGuid().ToString(), ExpiresOn = DateTime.UtcNow.AddHours(1) };
-        f.Context.AddRange(store, register, cashier, session); await f.Context.SaveChangesAsync();
-        var input = TenantProduct(store.Id, "Cocoa"); input.RegisterId = register.Id;
-        var second = Assert.IsType<ProductView>((await f.For(cashier, session).CreateProductAsync(input, Key(), default)).data);
-        var admin = await f.AddActor(role);
-        var review = new CatalogService(f.UnitOfWork, new ActorContext(admin.User, admin.Session));
-        var queue = Assert.IsType<DataListResponse<ReviewQueueItem>>((await review.GetReviewQueueAsync(new(), default)).data);
-        Assert.Equal(2, queue.TotalCount);
-        Assert.Contains(queue.Items, x => x.Id == first.Id); Assert.Contains(queue.Items, x => x.Id == second.Id);
-        await review.ReviewProductAsync(first.Id, new() { Approved = true, Reason = "Valid" }, Key(), default);
-        await review.ReviewProductAsync(second.Id, new() { Approved = false, Reason = "Invalid" }, Key(), default);
-        Assert.Empty(Assert.IsType<DataListResponse<ReviewQueueItem>>((await review.GetReviewQueueAsync(new(), default)).data).Items);
-        var audits = await f.Context.Set<AuditEvent>().Where(x => x.ActorId == admin.User.Id).ToListAsync();
-        Assert.Contains(audits, x => x.EntityId == second.Id && x.OrganizationId == f.Actor.OrganizationId && x.LocationId == store.Id && x.Action == "Product.Rejected");
-        Assert.All(await f.Context.Set<Product>().Where(x => x.Id == first.Id || x.Id == second.Id).ToListAsync(), x => Assert.Null(x.SyncedOn));
-    }
-
 }

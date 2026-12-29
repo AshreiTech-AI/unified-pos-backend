@@ -146,7 +146,7 @@ public sealed partial class AlphaService
     private async Task<List<Product>> QuoteProductsAsync(QuoteInput model, CancellationToken ct)
     {
         var ids = model.Lines.Select(x => x.ProductId).ToArray();
-        var products = await uow.CatalogRepository.ListProductsAsync(x => x.OrganizationId == OrgId && ids.Contains(x.Id) && x.IsActive && x.MergedIntoId == null && x.MinimumAge == 0, ct);
+        var products = await uow.CatalogRepository.ListProductsAsync(x => x.OrganizationId == OrgId && ids.Contains(x.Id) && x.IsActive && x.MergedIntoId == null && x.MinimumAge == 0 && !x.HasVariants, ct);
         if (products.Count != ids.Length) throw PosException.Invalid("One or more products are unavailable for general retail checkout.");
         return products;
     }
@@ -205,6 +205,7 @@ public sealed partial class AlphaService
         await ConfirmDraftDiscountsAsync(draft, ct);
         if (model.Tenders != null) RecordTenders(draft, model.Tenders);
         await AttachCompletionAsync(draft, store, ct);
+        await PostSaleStockAsync(draft, ct);
         draft.CompletedOn = DateTime.UtcNow;
         draft.ModifiedOn = draft.CompletedOn.Value;
         draft.Revision++;

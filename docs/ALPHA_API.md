@@ -1,5 +1,28 @@
 # Alpha API contract
 
+## Catalog, warehouse and stock posting (2026-12-29)
+
+All routes are under `/api/v1/alpha` and require `Idempotency-Key` for mutations. Schemas are in `openapi.json`.
+Apply migration `20261228221632_FrontendApis` (script `FrontendApis.sql`) before running this version.
+
+| Method/path | Roles | Notes |
+|---|---|---|
+| POST `/organizations/{org}/categories` | Platform, Owner/Admin, selected Manager | Name unique per organization, ignoring case |
+| PUT `/categories/{id}` | Platform, Owner/Admin | `{name, expectedRevision}` |
+| DELETE `/categories/{id}` | Platform, Owner/Admin | `{expectedRevision}`; 409 while products use it |
+| POST `/organizations/{org}/product-imports` | Platform, Owner/Admin, selected Manager (own store stock only, no cost) | `{dryRun, skipExisting, products[]}`; variants, categories and opening stock; all or nothing |
+| GET `/organizations/{org}/warehouse/stock` | Platform, Owner/Admin | Paged |
+| POST `/organizations/{org}/warehouse/receipts` | Platform, Owner/Admin | `{productId, quantity, note, allocations[]}`; receipt and division are one transaction |
+| POST `/organizations/{org}/transfers` | Platform, Owner/Admin | `{lines[{storeId, productId, quantity}], note}`; 409 if the warehouse holds less |
+| GET `/organizations/{org}/transfers` | Platform, Owner/Admin; Manager sees the selected store | Paged, newest first |
+
+**Product import rules.** An item with `variants` creates a parent (`hasVariants: true`, never sold or stocked) and one product per variant, named `Name (value / value)` with `attributes`. An empty SKU is generated. Prices use the organization currency. The response lists every item with `status` `created`, `valid` (dry run or blocked by another item), `exists` or `error`; `saved: false` means nothing was written. Deleting a parent deletes its variants under the same dependency rules.
+
+**Stock posting.** A product is tracked in a store once it has a stock row. Completing a sale deducts tracked lines in the same transaction and records a `sale` movement; a shortage returns 409 and nothing changes. Untracked products sell without a movement. No backfill is made for earlier sales, so count stock before relying on balances. Refund lines of tracked sales need `disposition` `restock` or `discard`; void restocks everything the sale took.
+
+**Also changed.** `ProductView` has `parentProductId`, `hasVariants`, `attributes`; `CategoryView` has `revision`; `CustomerView` has `isLoyalty`. Owner/Admin may read, create, update, version and change the lifecycle of their own organization's discounts; platform templates and product exclusions stay platform-only.
+
+
 PlatformAdmin organization deletion (`DELETE /api/v1/alpha/records/organization/{id}`) permanently removes the organization and all its tenant records, including completed sales/checkouts, refunds, stock, users, sessions, assignments, store image files, audits, operations, and outbox messages. The cleanup is atomic and supports idempotent retries. Organizations containing PlatformAdmin accounts return 409. A deletion audit is retained in the acting platform administrator’s organization. Store/register/user/product deletion dependency restrictions remain unchanged.
 
 
@@ -1421,7 +1444,7 @@ Assignment response (`AssignmentView`; the list returns the same shape):
 
 Template create body is the existing `ConfigurationInput`; `currency` is required and must be one of PKR, USD, EUR, GBP, AED, CAD, AUD. Currency cannot change while the discount is assigned.
 
-Organization list/detail rows gain `discountState` and `assignmentState`; their `state` stays the organization's effective lifecycle (`draft`, `configured`, `active`, `archived`) so existing clients keep working, and `executable` is true only for a configured discount whose assignment is active.
+Organization list/detail rows gain `discountState` and `assignmentState`; their `state` stays the organization's effective lifecycle (`draft`, `configured`, `active`, `archived`) so existing clients keep working, and `executable` is true only for a configured discount whose assignment is active. `owned` is true for a discount the organization created itself, which its Owner/Admin may edit.
 
 Every mutation requires a UUID `Idempotency-Key`. `expectedRevision` on PUT and platform lifecycle is the template revision. Each assignment also carries an internal revision that is a concurrency token and increments on every state change; it is not returned.
 

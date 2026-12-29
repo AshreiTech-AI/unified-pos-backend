@@ -15,23 +15,13 @@ namespace UnifiedPOS.Tests;
 
 public class ApiContractTests
 {
-    [Theory]
-    [InlineData(nameof(CatalogController.ReviewQueue))]
-    [InlineData(nameof(CatalogController.Review))]
-    public void CatalogReviewAllowsManagersAndPlatformButNotCashiers(string method)
-    {
-        var authorization = typeof(CatalogController).GetMethod(method)!.GetCustomAttribute<AuthorizeAttribute>();
-        Assert.Equal(Roles.CatalogReviewers, authorization?.Roles);
-        Assert.DoesNotContain("Cashier", authorization!.Roles!);
-    }
-
     private static readonly Type[] Controllers = typeof(AuthController).Assembly.GetTypes()
         .Where(x => x.IsClass && !x.IsAbstract && typeof(ControllerBase).IsAssignableFrom(x)).ToArray();
 
     [Fact]
     public void AllControllersUseApiControllerAndVersionedRoutes()
     {
-        Assert.Equal(17, Controllers.Length);
+        Assert.Equal(8, Controllers.Length);
         foreach (var controller in Controllers)
         {
             Assert.NotNull(controller.GetCustomAttribute<ApiControllerAttribute>());
@@ -47,16 +37,16 @@ public class ApiContractTests
                 .Where(method => method.GetCustomAttribute<AllowAnonymousAttribute>() != null)
                 .Select(method => $"{type.Name}.{method.Name}"))
             .OrderBy(x => x).ToArray();
-        Assert.Equal(["AuthController.Login", "AuthController.Pin", "AuthController.Refresh"], anonymous);
+        Assert.Equal(["AuthController.Login", "AuthController.Refresh"], anonymous);
         foreach (var controller in Controllers.Where(x => x != typeof(AuthController) && x.GetCustomAttribute<LoyaltyApiAttribute>() == null))
             Assert.NotNull(controller.GetCustomAttribute<AuthorizeAttribute>());
         Assert.NotNull(typeof(AuthController).GetMethod(nameof(AuthController.Logout))!.GetCustomAttribute<AuthorizeAttribute>());
     }
 
     [Fact]
-    public void EveryMutationExceptAuthenticationAndDisabledSyncRequiresIdempotencyKey()
+    public void EveryMutationExceptAuthenticationRequiresIdempotencyKey()
     {
-        var exempt = new HashSet<string> { "AuthController.Login", "AuthController.Pin", "AuthController.Refresh", "AuthController.Logout", "PosController.Sync", "PosController.SelectRegister",
+        var exempt = new HashSet<string> { "AuthController.Login", "AuthController.Refresh", "AuthController.Logout",
             // Heartbeats are naturally idempotent and frequent; storing an operation per beat would grow the ledger without bound.
             "AlphaController.Heartbeat" };
         // Customer-app calls (sign-up, profile, inbox) are not POS operations: they have no operation ledger and are safe to retry.

@@ -257,7 +257,7 @@ public static class DiscountDTO
 
     public record Readiness(bool ConfigurationReady, bool Executable, string[] Blockers);
     // Organization-scoped views. State is the organization's effective lifecycle: draft, configured, active or archived.
-    public record DiscountSummary(Guid Id, Guid OrganizationId, string Name, string Type, string Currency, string State, long Revision, bool Executable, string DiscountState, string AssignmentState);
+    public record DiscountSummary(Guid Id, Guid OrganizationId, string Name, string Type, string Currency, string State, long Revision, bool Executable, string DiscountState, string AssignmentState, bool Owned);
     public record DiscountView(Guid Id, Guid OrganizationId, string State, long Revision, ConfigurationInput Configuration, Readiness Readiness, long GlobalExclusionRevision, DateTime CreatedAt, DateTime UpdatedAt, string DiscountState, string AssignmentState);
     // Platform-level template views. OwnerOrganizationId is set only for discounts that predate templates.
     public record PlatformDiscountSummary(Guid Id, string Name, string Type, string Currency, string State, long Revision, Guid? OwnerOrganizationId, int AssignedOrganizations, int ActiveOrganizations, DateTime CreatedAt, DateTime UpdatedAt);

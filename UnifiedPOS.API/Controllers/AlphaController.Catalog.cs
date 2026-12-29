@@ -1,0 +1,41 @@
+using Microsoft.AspNetCore.Mvc;
+using UnifiedPOS.Application.Common;
+using static UnifiedPOS.Application.DTOs.AlphaDTO;
+using static UnifiedPOS.Application.DTOs.CatalogAdditionsDTO;
+
+namespace UnifiedPOS.API.Controllers;
+
+public sealed partial class AlphaController
+{
+    [EndpointDescription("Create a category. PlatformAdmin any organization; Owner/Admin; selected-store Manager. Names are unique per organization, ignoring case.")]
+    [ProducesResponseType(typeof(Envelope<CategoryView>), 200)]
+    [HttpPost("organizations/{organizationId:guid}/categories")] public Task<ResponseMessage> CreateCategory(Guid organizationId, CategoryInput model, [FromHeader(Name = "Idempotency-Key")] string key, CancellationToken ct) => service.CreateCategoryAsync(organizationId, model, key, ct);
+
+    [EndpointDescription("Rename a category with expectedRevision. PlatformAdmin or Owner/Admin.")]
+    [ProducesResponseType(typeof(Envelope<CategoryView>), 200)]
+    [HttpPut("categories/{id:guid}")] public Task<ResponseMessage> UpdateCategory(Guid id, CategoryUpdateInput model, [FromHeader(Name = "Idempotency-Key")] string key, CancellationToken ct) => service.UpdateCategoryAsync(id, model, key, ct);
+
+    [EndpointDescription("Delete an unused category with expectedRevision; 409 while products use it. PlatformAdmin or Owner/Admin.")]
+    [HttpDelete("categories/{id:guid}")] public Task<ResponseMessage> DeleteCategory(Guid id, RevisionInput model, [FromHeader(Name = "Idempotency-Key")] string key, CancellationToken ct) => service.DeleteCategoryAsync(id, model, key, ct);
+
+    [EndpointDescription("Central warehouse quantities per product; searchString matches name or SKU. PlatformAdmin or Owner/Admin.")]
+    [ProducesResponseType(typeof(Envelope<DataListResponse<WarehouseStockView>>), 200)]
+    [HttpGet("organizations/{organizationId:guid}/warehouse/stock")] public Task<ResponseMessage> WarehouseStock(Guid organizationId, [FromQuery] Pagination page, CancellationToken ct) => service.WarehouseStockAsync(organizationId, page, ct);
+
+    [EndpointDescription("Receive into the warehouse and optionally divide the quantity between stores, atomically. PlatformAdmin or Owner/Admin.")]
+    [ProducesResponseType(typeof(Envelope<WarehouseBalanceView>), 200)]
+    [HttpPost("organizations/{organizationId:guid}/warehouse/receipts")] public Task<ResponseMessage> ReceiveIntoWarehouse(Guid organizationId, WarehouseReceiptInput model, [FromHeader(Name = "Idempotency-Key")] string key, CancellationToken ct) => service.ReceiveIntoWarehouseAsync(organizationId, model, key, ct);
+
+    [EndpointDescription("Move warehouse stock to stores, atomically; 409 when the warehouse holds less than requested. PlatformAdmin or Owner/Admin.")]
+    [ProducesResponseType(typeof(Envelope<WarehouseBalanceView[]>), 200)]
+    [HttpPost("organizations/{organizationId:guid}/transfers")] public Task<ResponseMessage> Transfer(Guid organizationId, TransferInput model, [FromHeader(Name = "Idempotency-Key")] string key, CancellationToken ct) => service.TransferStockAsync(organizationId, model, key, ct);
+
+    [EndpointDescription("Transfer history, newest first. PlatformAdmin and Owner/Admin see all stores; a Manager sees the selected store.")]
+    [ProducesResponseType(typeof(Envelope<DataListResponse<TransferView>>), 200)]
+    [HttpGet("organizations/{organizationId:guid}/transfers")] public Task<ResponseMessage> Transfers(Guid organizationId, [FromQuery] Pagination page, CancellationToken ct) => service.TransfersAsync(organizationId, page, ct);
+
+    [EndpointDescription("Create products, with or without variants, their categories and opening stock in one all-or-nothing request. dryRun validates without saving. Prices use the organization currency. PlatformAdmin or Owner/Admin; a Manager for the selected store.")]
+    [ProducesResponseType(typeof(Envelope<ProductImportView>), 200)]
+    [RequestSizeLimit(2 * 1024 * 1024)]
+    [HttpPost("organizations/{organizationId:guid}/product-imports")] public Task<ResponseMessage> ImportProducts(Guid organizationId, ProductImportInput model, [FromHeader(Name = "Idempotency-Key")] string key, CancellationToken ct) => service.ImportProductsAsync(organizationId, model, key, ct);
+}

@@ -76,6 +76,7 @@ namespace UnifiedPOS.Infrastructure.Databases
             modelBuilder.Entity<StoreProductPrice>().ToTable("StoreProductPrice", table => table.HasCheckConstraint("CK_StoreProductPrice_Values",
                 "([PriceCents] IS NULL OR [PriceCents] BETWEEN 0 AND 10000000000) AND [Revision] > 0"));
             modelBuilder.Entity<Category>().Property(x => x.Name).HasMaxLength(100);
+            ConfigureCatalogAdditions(modelBuilder);
             modelBuilder.Entity<Customer>().Property(x => x.Phone).HasMaxLength(20);
             modelBuilder.Entity<Location>().Property(x => x.Name).HasMaxLength(100);
             modelBuilder.Entity<Register>().Property(x => x.Name).HasMaxLength(100);
@@ -194,7 +195,7 @@ namespace UnifiedPOS.Infrastructure.Databases
             }
             foreach (var entry in ChangeTracker.Entries<Entity>().Where(e => e.State == EntityState.Modified))
             {
-                if (entry.Entity is AlphaRefund or AlphaRefundLine or StockMovement or CashMovement or StoreDayClose or StoreDayCloseTotal or CheckoutTender or CheckoutQuote or AuditEvent or OutboxMessage or Operation or Payment or Refund or RefundLine or DayClose)
+                if (entry.Entity is AlphaRefund or AlphaRefundLine or StockMovement or WarehouseMovement or CashMovement or StoreDayClose or StoreDayCloseTotal or CheckoutTender or CheckoutQuote or AuditEvent or OutboxMessage or Operation or Payment or Refund or RefundLine or DayClose)
                     throw new InvalidOperationException("Immutable records cannot be modified.");
                 entry.Entity.ModifiedOn = DateTime.UtcNow;
             }

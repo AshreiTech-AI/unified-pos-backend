@@ -67,12 +67,13 @@ public partial class AlphaWorkflowTests
         var reorder = Assert.IsType<StockView>((await manager.SetReorderLevelAsync(f.Store.Id, f.Product.Id, new() { ReorderLevel = 4 }, Key(), default)).data);
         Assert.Equal(StockRules.InStock, reorder.Status);
 
+        // The sale takes two tracked units, which drops the product to its reorder level.
         await CompleteCashSaleAsync(f);
-        Assert.Empty(Assert.IsType<DataListResponse<StockView>>((await f.Service.StockAsync(f.Store.Id, new() { LowStockOnly = true }, new(), default)).data).Items);
+        Assert.Single(Assert.IsType<DataListResponse<StockView>>((await f.Service.StockAsync(f.Store.Id, new() { LowStockOnly = true }, new(), default)).data).Items);
         var stock = Assert.Single(Assert.IsType<DataListResponse<StockView>>((await f.Service.StockAsync(f.Store.Id, new(), new(), default)).data).Items);
-        Assert.Equal((5m, StockRules.InStock), (stock.OnHand, stock.Status));
+        Assert.Equal((3m, StockRules.Low), (stock.OnHand, stock.Status));
         var movements = Assert.IsType<DataListResponse<StockMovementView>>((await manager.StockMovementsAsync(f.Store.Id, new() { ProductId = f.Product.Id }, new(), default)).data);
-        Assert.Equal(["received"], movements.Items.Select(x => x.Reason));
+        Assert.Equal(["received", "sale"], movements.Items.Select(x => x.Reason).Order());
         await AssertStatus(403, () => f.Service.StockMovementsAsync(f.Store.Id, new(), new(), default));
         Assert.True(await f.Context.Set<AuditEvent>().AnyAsync(x => x.Action == "Alpha.Stock.Adjusted" && x.Reason == "received"));
     }

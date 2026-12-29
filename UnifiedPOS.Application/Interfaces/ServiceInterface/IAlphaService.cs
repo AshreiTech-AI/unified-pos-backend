@@ -27,6 +27,14 @@ public interface IAlphaService
     Task<ResponseMessage> SaveDiscountPolicyAsync(Guid organizationId, Discount.PolicyInput model, string key, CancellationToken ct);
     Task<ResponseMessage> DiscountPolicyHistoryAsync(Guid organizationId, Pagination page, CancellationToken ct);
     Task<ResponseMessage> CategoriesAsync(Guid organizationId, Pagination page, CancellationToken ct);
+    Task<ResponseMessage> CreateCategoryAsync(Guid organizationId, UnifiedPOS.Application.DTOs.CatalogAdditionsDTO.CategoryInput model, string key, CancellationToken ct);
+    Task<ResponseMessage> UpdateCategoryAsync(Guid id, UnifiedPOS.Application.DTOs.CatalogAdditionsDTO.CategoryUpdateInput model, string key, CancellationToken ct);
+    Task<ResponseMessage> DeleteCategoryAsync(Guid id, UnifiedPOS.Application.DTOs.AlphaDTO.RevisionInput model, string key, CancellationToken ct);
+    Task<ResponseMessage> WarehouseStockAsync(Guid organizationId, Pagination page, CancellationToken ct);
+    Task<ResponseMessage> ReceiveIntoWarehouseAsync(Guid organizationId, UnifiedPOS.Application.DTOs.CatalogAdditionsDTO.WarehouseReceiptInput model, string key, CancellationToken ct);
+    Task<ResponseMessage> TransferStockAsync(Guid organizationId, UnifiedPOS.Application.DTOs.CatalogAdditionsDTO.TransferInput model, string key, CancellationToken ct);
+    Task<ResponseMessage> TransfersAsync(Guid organizationId, Pagination page, CancellationToken ct);
+    Task<ResponseMessage> ImportProductsAsync(Guid organizationId, UnifiedPOS.Application.DTOs.CatalogAdditionsDTO.ProductImportInput model, string key, CancellationToken ct);
     Task<ResponseMessage> UploadStoreImagesAsync(Guid organizationId, Guid storeId, IReadOnlyList<ImageUpload> files, string key, CancellationToken ct);
     Task<ResponseMessage> DeleteStoreImageAsync(Guid organizationId, Guid storeId, Guid imageId, string key, CancellationToken ct);
     Task<ImageDownload> DownloadStoreImageAsync(Guid storeId, Guid imageId, CancellationToken ct);

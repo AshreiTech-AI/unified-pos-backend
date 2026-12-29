@@ -8,11 +8,11 @@ namespace UnifiedPOS.API.Controllers;
 
 public sealed partial class AlphaController
 {
-    [Authorize(Roles = "PlatformAdmin")]
+    [Authorize(Roles = "PlatformAdmin,Owner,Admin")]
     [HttpGet("platform/discounts")]
-    [EndpointDescription("Platform discount templates with per-template assigned/active organization counts. Standard pagination and case-insensitive name search; includes archived templates.")]
+    [EndpointDescription("Platform discount templates with per-template assigned/active organization counts. Standard pagination and case-insensitive name search; isAllRecord=true returns all matches. Includes archived templates. PlatformAdmin and organization Owner/Admin may list.")]
     [ProducesResponseType(typeof(Envelope<DataListResponse<PlatformDiscountSummary>>), 200)]
-    public Task<ResponseMessage> PlatformDiscounts([FromQuery] Pagination page, CancellationToken ct) => service.PlatformDiscountsAsync(page, ct);
+    public Task<ResponseMessage> PlatformDiscounts([FromQuery] DiscountTemplatePagination page, CancellationToken ct) => service.PlatformDiscountsAsync(page, ct);
 
     [Authorize(Roles = "PlatformAdmin")]
     [RequestSizeLimit(256 * 1024)]
@@ -51,7 +51,7 @@ public sealed partial class AlphaController
     [ProducesResponseType(typeof(Envelope<DataListResponse<AssignmentView>>), 200)]
     public Task<ResponseMessage> DiscountOrganizations(Guid discountId, [FromQuery] Pagination page, CancellationToken ct) => service.DiscountAssignmentsAsync(discountId, page, ct);
 
-    [Authorize(Roles = "PlatformAdmin")]
+    [Authorize(Roles = "PlatformAdmin,Owner,Admin")]
     [HttpPost("platform/discounts/{discountId:guid}/organizations")]
     [EndpointDescription("Assign the discount to one organization; the assignment starts inactive. 409 for duplicates and archived discounts; 400 for currency mismatch, another organization's discount, or store/category/product references outside the organization. Requires UUID Idempotency-Key.")]
     [ProducesResponseType(typeof(Envelope<AssignmentView>), 200)]

@@ -61,12 +61,21 @@ public partial class AlphaWorkflowTests
         foreach (var role in new[] { UserRole.Owner, UserRole.Admin, UserRole.Manager, UserRole.Cashier })
         {
             var persona = await f.AddActor(role); var tenant = f.For(persona.User, persona.Session);
-            await AssertDiscountStatus(403, () => tenant.PlatformDiscountsAsync(new(), default));
+            if (role is UserRole.Owner or UserRole.Admin)
+                Assert.NotEmpty(DiscountData<DataListResponse<PlatformDiscountSummary>>(await tenant.PlatformDiscountsAsync(new(), default)).Items);
+            else await AssertDiscountStatus(403, () => tenant.PlatformDiscountsAsync(new(), default));
             await AssertDiscountStatus(403, () => tenant.PlatformDiscountAsync(created.Id, default));
             await AssertDiscountStatus(403, () => tenant.SavePlatformDiscountAsync(null, Template(), 0, Key(), default));
             await AssertDiscountStatus(403, () => tenant.PlatformDiscountLifecycleAsync(created.Id, new() { ExpectedRevision = 2, State = "configured" }, Key(), default));
             await AssertDiscountStatus(403, () => tenant.DiscountAssignmentsAsync(created.Id, new(), default));
-            await AssertDiscountStatus(403, () => tenant.AssignDiscountAsync(created.Id, new() { OrganizationId = persona.User.OrganizationId }, Key(), default));
+            if (role is UserRole.Owner or UserRole.Admin)
+            {
+                var own = await CreateTemplateAsync(platform, Template());
+                var assigned = await AssignAsync(tenant, own.Id, persona.User.OrganizationId);
+                Assert.Equal("inactive", assigned.AssignmentState);
+                await AssertDiscountStatus(403, () => tenant.AssignDiscountAsync(own.Id, new() { OrganizationId = Guid.NewGuid() }, Key(), default));
+            }
+            else await AssertDiscountStatus(403, () => tenant.AssignDiscountAsync(created.Id, new() { OrganizationId = persona.User.OrganizationId }, Key(), default));
             await AssertDiscountStatus(403, () => tenant.UnassignDiscountAsync(created.Id, persona.User.OrganizationId, Key(), default));
         }
     }
@@ -274,6 +283,11 @@ public partial class AlphaWorkflowTests
 
         var page = DiscountData<DataListResponse<PlatformDiscountSummary>>(await platform.PlatformDiscountsAsync(new() { CurrentPage = 2, PageSize = 2 }, default));
         Assert.Equal((3, 2, 2), (page.TotalCount, page.CurrentPage, page.PageSize)); Assert.Equal(["Gamma"], page.Items.Select(x => x.Name));
+        var all = DiscountData<DataListResponse<PlatformDiscountSummary>>(await platform.PlatformDiscountsAsync(new DiscountTemplatePagination { IsAllRecord = true, CurrentPage = 2, PageSize = 1, SearchString = "a" }, default));
+        Assert.Equal((3, 1, 3), (all.TotalCount, all.CurrentPage, all.PageSize));
+        Assert.Equal(["Alpha", "Beta", "Gamma"], all.Items.Select(x => x.Name));
+        var empty = DiscountData<DataListResponse<PlatformDiscountSummary>>(await platform.PlatformDiscountsAsync(new DiscountTemplatePagination { IsAllRecord = true, SearchString = "missing" }, default));
+        Assert.Equal((0, 1, 0), (empty.TotalCount, empty.CurrentPage, empty.PageSize));
         var beta = Assert.Single(DiscountData<DataListResponse<PlatformDiscountSummary>>(await platform.PlatformDiscountsAsync(new() { SearchString = "bet" }, default)).Items);
         Assert.Equal((2, 1), (beta.AssignedOrganizations, beta.ActiveOrganizations)); Assert.Null(beta.OwnerOrganizationId);
         var organizations = DiscountData<DataListResponse<AssignmentView>>(await platform.DiscountAssignmentsAsync(second.Id, new() { PageSize = 1, CurrentPage = 2 }, default));

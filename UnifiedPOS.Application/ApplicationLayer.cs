@@ -37,15 +37,6 @@ namespace UnifiedPOS.Application
             services.AddScoped<IPasswordHasher<User>, PasswordHasher<User>>();
             services.AddScoped<IAlphaService, AlphaService>();
             services.AddScoped<IAuthService, AuthService>();
-            services.AddScoped<IUserService, UserService>();
-            services.AddScoped<IOrganizationService, OrganizationService>();
-            services.AddScoped<ICatalogService, CatalogService>();
-            services.AddScoped<IRegisterService, RegisterService>();
-            services.AddScoped<ICheckoutService, CheckoutService>();
-            services.AddScoped<ISalesService, SalesService>();
-            services.AddScoped<ICustomerService, CustomerService>();
-            services.AddScoped<IReportService, ReportService>();
-            services.AddScoped<IPosService, PosService>();
             services.AddLoyaltyServices();
             return services;
         }

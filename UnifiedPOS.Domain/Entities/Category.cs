@@ -5,5 +5,6 @@ namespace UnifiedPOS.Domain.Entities
     {
         public Guid OrganizationId { get; set; }
         public string Name { get; set; } = "";
+        public long Revision { get; set; } = 1;
     }
 }

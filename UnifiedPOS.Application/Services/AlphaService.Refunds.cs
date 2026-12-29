@@ -68,7 +68,8 @@ public sealed partial class AlphaService
             if (input.Quantity < 1 || input.Quantity > remaining) throw PosException.Invalid($"Refund quantity for {line.Name} must be 1–{remaining}.");
             requested.Add((line, input.Quantity));
         }
-        return await RecordRefundAsync(context, RefundKind, requested, reason, model.Method, ct);
+        var dispositions = model.Lines.ToDictionary(x => x.LineId, x => x.Disposition);
+        return await RecordRefundAsync(context, RefundKind, requested, reason, model.Method, dispositions, ct);
     }
 
     public Task<ResponseMessage> VoidSaleAsync(Guid saleId, VoidInput model, string key, CancellationToken ct) => MutateAsync("Alpha.Sale.Void", key, new { saleId, model }, async () =>
@@ -76,7 +77,7 @@ public sealed partial class AlphaService
         var context = await RefundableSaleAsync(saleId, model.ExpectedRevision, ct);
         if (context.Refunds.Count > 0) throw PosException.Conflict("This sale already has refunds; refund the remaining lines instead of voiding.");
         var all = context.Sale.Lines.Select(x => (x, x.Quantity)).ToList();
-        return await RecordRefundAsync(context, VoidKind, all, RefundReason(model.Reason), model.Method, ct);
+        return await RecordRefundAsync(context, VoidKind, all, RefundReason(model.Reason), model.Method, new Dictionary<Guid, string?>(), ct);
     }, ct);
 
     public async Task<ResponseMessage> RefundReceiptAsync(Guid refundId, CancellationToken ct)
@@ -106,7 +107,7 @@ public sealed partial class AlphaService
         return new(sale, store, refunds, RefundedQuantities(refunds));
     }
 
-    private async Task<RefundView> RecordRefundAsync(RefundContext context, string kind, List<(CheckoutDraftLine Line, int Quantity)> requested, string reason, string method, CancellationToken ct)
+    private async Task<RefundView> RecordRefundAsync(RefundContext context, string kind, List<(CheckoutDraftLine Line, int Quantity)> requested, string reason, string method, IReadOnlyDictionary<Guid, string?> dispositions, CancellationToken ct)
     {
         if (method is not (CashTender or ExternalCardTender)) throw PosException.Invalid("Refund method must be cash or card-external.");
         var sale = context.Sale;
@@ -139,6 +140,7 @@ public sealed partial class AlphaService
                 Name = line.Name, Sku = line.Sku, Quantity = quantity, AmountCents = lineAmount });
         }
         Repository.Add(refund);
+        await PostReturnStockAsync(sale, kind, requested, dispositions, ct);
         Audit(kind == VoidKind ? "Alpha.Sale.Voided" : "Alpha.Sale.Refunded", refund.Id, sale.StoreId);
         return MapRefund(refund);
     }

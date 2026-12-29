@@ -2,6 +2,11 @@ using System.ComponentModel.DataAnnotations;
 
 namespace UnifiedPOS.Application.Common
 {
+    public sealed class DiscountTemplatePagination : Pagination
+    {
+        public bool IsAllRecord { get; set; }
+    }
+
     public class Pagination
     {
         [Range(1, 1000000)] public int CurrentPage { get; set; } = 1;

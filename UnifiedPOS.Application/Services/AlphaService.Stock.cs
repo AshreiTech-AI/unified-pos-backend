@@ -63,10 +63,10 @@ public sealed partial class AlphaService
     public async Task<ResponseMessage> CatalogSummaryAsync(Guid organizationId, Guid? storeId, CancellationToken ct)
     {
         await CatalogReadScopeAsync(organizationId, storeId, ct);
-        var sellable = (System.Linq.Expressions.Expression<Func<Product, bool>>)(x => x.OrganizationId == organizationId && x.MergedIntoId == null && x.MinimumAge == 0);
+        var sellable = (System.Linq.Expressions.Expression<Func<Product, bool>>)(x => x.OrganizationId == organizationId && x.MergedIntoId == null && x.MinimumAge == 0 && !x.HasVariants);
         var total = await Repository.CountAsync(sellable, ct);
-        var pending = await Repository.CountAsync<Product>(x => x.OrganizationId == organizationId && x.MergedIntoId == null && x.MinimumAge == 0 && x.SyncedOn == null, ct);
-        var unpriced = await Repository.CountAsync<Product>(x => x.OrganizationId == organizationId && x.MergedIntoId == null && x.MinimumAge == 0 && x.PriceCents == null, ct);
+        var pending = await Repository.CountAsync<Product>(x => x.OrganizationId == organizationId && x.MergedIntoId == null && x.MinimumAge == 0 && !x.HasVariants && x.SyncedOn == null, ct);
+        var unpriced = await Repository.CountAsync<Product>(x => x.OrganizationId == organizationId && x.MergedIntoId == null && x.MinimumAge == 0 && !x.HasVariants && x.PriceCents == null, ct);
         var stock = await Repository.StockCountsAsync(organizationId, storeId, ct);
         return ResponseMessage.Ok(new CatalogSummaryView(organizationId, storeId, total, pending, total - pending, unpriced, stock.Low, stock.Out));
     }
@@ -79,7 +79,7 @@ public sealed partial class AlphaService
     }
 
     private async Task<Product> StockProductAsync(Guid organizationId, Guid productId, CancellationToken ct) =>
-        await Repository.FindAsync<Product>(x => x.Id == productId && x.OrganizationId == organizationId && x.MergedIntoId == null && x.MinimumAge == 0, ct) ?? throw PosException.Missing();
+        await Repository.FindAsync<Product>(x => x.Id == productId && x.OrganizationId == organizationId && x.MergedIntoId == null && x.MinimumAge == 0 && !x.HasVariants, ct) ?? throw PosException.Missing();
 
     private async Task<StoreStock> StockRowAsync(Guid storeId, Guid productId, CancellationToken ct)
     {

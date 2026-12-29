@@ -21,7 +21,7 @@ namespace UnifiedPOS.Tests
                     (typeof(ServiceBase).IsAssignableFrom(type) || type == typeof(AuthService)))
                 .ToArray();
 
-            Assert.Equal(17, services.Length);
+            Assert.Equal(8, services.Length);
             foreach (var implementation in services)
             {
                 var contract = Assert.Single(implementation.GetInterfaces(), type => type.Name == "I" + implementation.Name);

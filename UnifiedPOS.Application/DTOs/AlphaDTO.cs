@@ -65,7 +65,7 @@ public static class AlphaDTO
         [StringLength(1000)] public string Notes { get; set; } = "";
     }
     public class CustomerUpdateInput : CustomerInput { [Range(1, long.MaxValue)] public long ExpectedRevision { get; set; } }
-    public record CustomerView(Guid Id, Guid OrganizationId, string Name, string? Phone, string? Email, string Notes, long Revision, DateTime CreatedAt, DateTime UpdatedAt);
+    public record CustomerView(Guid Id, Guid OrganizationId, string Name, string? Phone, string? Email, string Notes, long Revision, DateTime CreatedAt, DateTime UpdatedAt, bool IsLoyalty = false);
     public class ProductUpdateInput
     {
         [Range(1, long.MaxValue)] public long ExpectedRevision { get; set; }
@@ -157,9 +157,12 @@ public static class AlphaDTO
     public record StoreView(Guid Id, Guid OrganizationId, string Name, string Address, string City, string Region, string PostalCode, string Country, string TimeZoneId, string Hours, string TaxSettingsNotes, string ReceiptSettingsNotes, bool IsActive, bool TaxEnabled = false, int TaxRateBasisPoints = 0, TaxMode TaxMode = TaxMode.Exclusive, long TaxConfigurationRevision = 0, string? GoogleMapsUrl = null, StoreImageView[]? LocationImages = null, decimal? Latitude = null, decimal? Longitude = null);
     public record RegisterView(Guid Id, Guid StoreId, string Name, bool IsActive, DateTime? LastSeenAt = null, bool Online = false, string ReceiptPrinter = "", string Scanner = "", string CardTerminalLabel = "");
     public record AccountView(Guid Id, string Name, string UserName, UserRole Role, bool IsActive, Guid[] StoreIds, Guid[] RegisterIds);
-    public record CategoryView(Guid Id, string Name);
+    public record CategoryView(Guid Id, string Name, long Revision = 1);
     public record ProductView(Guid Id, Guid OrganizationId, Guid? StoreId, string Name, string Sku, string? Barcode, string Category, string Description, string SyncStatus, DateTime CreatedAt, string ReviewStatus = "not-required",
-        long? PriceCents = null, string? Currency = null, long Revision = 1, bool IsActive = true, long? StorePriceCents = null, long? CostCents = null);
+        long? PriceCents = null, string? Currency = null, long Revision = 1, bool IsActive = true, long? StorePriceCents = null, long? CostCents = null, Guid? ParentProductId = null, bool HasVariants = false, [property: System.Text.Json.Serialization.JsonIgnore] string? AttributesJson = null)
+    {
+        public Dictionary<string, string>? Attributes => AttributesJson == null ? null : System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, string>>(AttributesJson);
+    }
     public record StoreProductPriceView(Guid StoreId, Guid ProductId, string Currency, long? CatalogPriceCents, long? StorePriceCents, long? EffectivePriceCents, long Revision);
     public record DraftLineView(Guid ProductId, string Name, string Sku, int Quantity, long UnitPriceCents, string PriceSource = "catalog", long? ServerPriceCents = null, string? PriceOverrideReason = null);
     public record QuoteLineView(Guid ProductId, int Quantity, long UnitPriceCents, long? ServerPriceCents, string PriceSource, long LineTotalCents);

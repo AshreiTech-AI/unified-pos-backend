@@ -58,8 +58,6 @@ public class SupportedAlphaContractTests
         "DELETE /api/v1/alpha/drafts/{id}",
         "POST /api/v1/alpha/drafts/{id}/quote",
         "POST /api/v1/alpha/drafts/{id}/complete",
-        "GET /api/v1/catalog/review-queue",
-        "POST /api/v1/catalog/products/{id}/review",
         "GET /api/v1/alpha/organizations/{organizationId}/categories",
         "POST /api/v1/auth/login",
         "POST /api/v1/auth/refresh",

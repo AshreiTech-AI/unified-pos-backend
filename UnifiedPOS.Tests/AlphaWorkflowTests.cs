@@ -192,21 +192,6 @@ public partial class AlphaWorkflowTests
     }
 
     [Fact]
-    public async Task ReviewApprovalDoesNotSynchronizeProduct()
-    {
-        using var f = await Fixture.Create();
-        var created = Assert.IsType<ProductView>((await f.Service.CreateProductAsync(f.ProductInput(), Key(), default)).data);
-        var manager = await f.AddActor(UserRole.Manager);
-        await f.For(manager.User, manager.Session).SelectStoreAsync(new() { StoreId = f.Store.Id }, Key(), default);
-        var context = new ActorContext(manager.User, manager.Session);
-        var review = new CatalogService(f.UnitOfWork, context);
-        await review.ReviewProductAsync(created.Id, new() { Approved = true, Reason = "Verified catalog metadata" }, Key(), default);
-        var record = await f.Context.Set<Product>().SingleAsync(x => x.Id == created.Id);
-        Assert.False(record.PendingReview);
-        Assert.Null(record.SyncedOn);
-    }
-
-    [Fact]
     public async Task ActivityKeepsCurrenciesAndCompletionStatusesSeparate()
     {
         using var f = await Fixture.Create();

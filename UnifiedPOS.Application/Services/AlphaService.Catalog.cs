@@ -49,7 +49,7 @@ public sealed partial class AlphaService
         return ResponseMessage.Ok(await Repository.PageAsync<Product, ProductView>(x => x.OrganizationId == organizationId && x.MergedIntoId == null &&
             (!storeId.HasValue || x.SubmittedAtLocationId == storeId) && (synced ? x.SyncedOn != null : x.SyncedOn == null) &&
             (page.SearchString == null || x.Name.Contains(page.SearchString) || x.Sku.Contains(page.SearchString) || x.Barcode == page.SearchString),
-            x => new ProductView(x.Id, x.OrganizationId, x.SubmittedAtLocationId, x.Name, x.Sku, x.Barcode, x.Category.Name, x.Description, x.SyncedOn == null ? "pending" : "synced", x.CreatedOn, x.PendingReview ? "pending" : x.ReviewedOn != null && x.ReviewedBy != null ? (x.IsActive ? "approved" : "rejected") : "not-required", x.PriceCents, x.Currency, x.Revision, x.IsActive), page, ct));
+            x => new ProductView(x.Id, x.OrganizationId, x.SubmittedAtLocationId, x.Name, x.Sku, x.Barcode, x.Category.Name, x.Description, x.SyncedOn == null ? "pending" : "synced", x.CreatedOn, x.PendingReview ? "pending" : x.ReviewedOn != null && x.ReviewedBy != null ? (x.IsActive ? "approved" : "rejected") : "not-required", x.PriceCents, x.Currency, x.Revision, x.IsActive, null, null, x.ParentProductId, x.HasVariants, x.VariantAttributesJson), page, ct));
     }
 
     public async Task<ResponseMessage> ProductAsync(Guid id, CancellationToken ct) => ResponseMessage.Ok(await ProductViewAsync(id, ct));
@@ -77,7 +77,7 @@ public sealed partial class AlphaService
         var (_, store, _) = await CashierRegisterAsync(registerId, ct);
         if (string.IsNullOrWhiteSpace(code) || code.Length > 64) throw PosException.Invalid("Enter a barcode or SKU of at most 64 characters.");
         code = code.Trim().ToUpperInvariant();
-        var matches = await Repository.PageAsync<Product, Guid>(x => x.OrganizationId == OrgId && (x.Barcode == code || x.Sku == code) && x.MergedIntoId == null && x.IsActive && x.MinimumAge == 0,
+        var matches = await Repository.PageAsync<Product, Guid>(x => x.OrganizationId == OrgId && (x.Barcode == code || x.Sku == code) && x.MergedIntoId == null && x.IsActive && x.MinimumAge == 0 && !x.HasVariants,
             x => x.Id, new Pagination { PageSize = 2 }, ct);
         if (matches.TotalCount > 1) throw PosException.Conflict("Barcode and SKU resolve to different existing products; review the catalog codes.");
         if (matches.TotalCount == 0) throw PosException.Missing();
@@ -139,12 +139,21 @@ public sealed partial class AlphaService
         await OrganizationScopeAsync(product.OrganizationId, ct);
         if (product.SubmittedAtLocationId.HasValue) await StoreScopeAsync(product.OrganizationId, product.SubmittedAtLocationId.Value, true, ct);
         if (product.SyncedOn.HasValue) throw PosException.Conflict("Only Pending products can be deleted.");
-        if (await Repository.HasDependenciesAsync("product", id, ct)) throw PosException.Conflict("Product has dependent records and cannot be deleted.");
+        if (product.HasVariants)
+        {
+            foreach (var variant in await Repository.TrackedListAsync<Product>(x => x.ParentProductId == id, ct))
+            {
+                if (variant.SyncedOn.HasValue || await Repository.HasDependenciesAsync("product", variant.Id, ct))
+                    throw PosException.Conflict("A variant of this product has stock, sales or other records and cannot be deleted.");
+                Repository.Remove(variant);
+            }
+        }
+        else if (await Repository.HasDependenciesAsync("product", id, ct)) throw PosException.Conflict("Product has dependent records and cannot be deleted.");
         Repository.Remove(product);
         AuditOrganization(product.OrganizationId, "Alpha.Product.Deleted", id, product.SubmittedAtLocationId);
         return null;
     }, ct);
 
     private static ProductView MapProduct(Product x, string category) => new(x.Id, x.OrganizationId, x.SubmittedAtLocationId, x.Name, x.Sku, x.Barcode, category, x.Description, x.SyncedOn.HasValue ? "synced" : "pending", x.CreatedOn, x.PendingReview ? "pending" : x.ReviewedOn.HasValue && x.ReviewedBy.HasValue ? (x.IsActive ? "approved" : "rejected") : "not-required",
-        x.PriceCents, x.Currency, x.Revision, x.IsActive);
+        x.PriceCents, x.Currency, x.Revision, x.IsActive, ParentProductId: x.ParentProductId, HasVariants: x.HasVariants, AttributesJson: x.VariantAttributesJson);
 }
