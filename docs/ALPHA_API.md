@@ -1473,3 +1473,18 @@ Idempotent script: `UnifiedPOS.Infrastructure/Databases/Migrations/DiscountTempl
 - `Down` refuses (error 50001) while any platform template exists, because the previous schema cannot represent them; otherwise it restores `active` from active assignments.
 
 Deploy the migration before the new build: the previous build cannot read a nullable `OrganizationId`, and the new build reads the assignment table. Organization deletion removes that organization's assignments and the discounts it owns; platform templates are kept.
+
+## Refund approval requests (2026-12-29)
+
+A cashier still refunds a receipt directly. When an item has a problem, the cashier can instead ask for approval; nothing is refunded and no stock moves until a manager or organization administrator approves.
+
+| Route | Roles | Notes |
+| --- | --- | --- |
+| POST `/stores/{storeId}/receipts/{receiptNumber}/refund-requests` `{lines[{lineId, quantity}], issue, method}` | Cashier in the assigned store | 409 if the sale already has a pending request or was voided |
+| GET `/organizations/{org}/refund-requests?status&storeId` | Platform (read only), Owner/Admin, Manager (selected store), Cashier (own requests) | Paged, newest first |
+| POST `/refund-requests/{id}/approve` `{expectedRevision, lines[{lineId, disposition}], note?}` | Owner/Admin, selected-store Manager | Records the refund in the same transaction; quantities are revalidated |
+| POST `/refund-requests/{id}/reject` `{expectedRevision, note}` | Owner/Admin, selected-store Manager | No refund is recorded |
+
+All mutations require `Idempotency-Key`. `disposition` (`restock` or `discard`) is required for lines the sale took from tracked stock. A decided request cannot be decided again. A cashier may also read the refund receipt of any sale in their assigned store.
+
+Requires migration `20261229073302_RefundRequests` (adds `AlphaRefundRequest` only).

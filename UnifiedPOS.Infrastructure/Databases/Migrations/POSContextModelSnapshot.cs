@@ -162,6 +162,96 @@ namespace UnifiedPOS.Infrastructure.Databases.Migrations
                         });
                 });
 
+            modelBuilder.Entity("UnifiedPOS.Domain.Entities.AlphaRefundRequest", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedOn")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("nvarchar(3)");
+
+                    b.Property<Guid?>("DecidedById")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("DecidedOn")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("DecisionNote")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("Issue")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("LinesJson")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<string>("Method")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.Property<DateTime>("ModifiedOn")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("RefundId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("RequestedById")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<long>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid>("SaleId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<long>("SaleReceiptNumber")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(8)
+                        .HasColumnType("nvarchar(8)");
+
+                    b.Property<Guid>("StoreId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte[]>("Version")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RefundId");
+
+                    b.HasIndex("SaleId")
+                        .IsUnique()
+                        .HasFilter("[Status] = 'pending'");
+
+                    b.HasIndex("OrganizationId", "Status", "CreatedOn");
+
+                    b.ToTable("AlphaRefundRequest", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_AlphaRefundRequest_Values", "[Status] IN ('pending','approved','rejected') AND [Method] IN ('cash','card-external') AND [Revision] > 0");
+                        });
+                });
+
             modelBuilder.Entity("UnifiedPOS.Domain.Entities.AuditEvent", b =>
                 {
                     b.Property<Guid>("Id")
@@ -3741,6 +3831,20 @@ namespace UnifiedPOS.Infrastructure.Databases.Migrations
                     b.HasOne("UnifiedPOS.Domain.Entities.CheckoutDraftLine", null)
                         .WithMany()
                         .HasForeignKey("SaleLineId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("UnifiedPOS.Domain.Entities.AlphaRefundRequest", b =>
+                {
+                    b.HasOne("UnifiedPOS.Domain.Entities.AlphaRefund", null)
+                        .WithMany()
+                        .HasForeignKey("RefundId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("UnifiedPOS.Domain.Entities.CheckoutDraft", null)
+                        .WithMany()
+                        .HasForeignKey("SaleId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

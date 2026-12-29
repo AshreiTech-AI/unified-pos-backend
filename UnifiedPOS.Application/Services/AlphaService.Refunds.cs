@@ -83,7 +83,11 @@ public sealed partial class AlphaService
     public async Task<ResponseMessage> RefundReceiptAsync(Guid refundId, CancellationToken ct)
     {
         var refund = await Repository.FindAsync<AlphaRefund>(x => x.Id == refundId, ct) ?? throw PosException.Missing();
-        var sale = await DraftAsync(refund.SaleId, false, ct);
+        // A cashier refunds any sale of their assigned store by receipt number, so they can print that refund's receipt too.
+        if (request.Role == UserRole.Cashier) await StoreScopeAsync(OrgId, refund.StoreId, false, ct);
+        var sale = request.Role == UserRole.Cashier
+            ? await Repository.FindDraftAsync(refund.SaleId, ct) ?? throw PosException.Missing()
+            : await DraftAsync(refund.SaleId, false, ct);
         var store = await Repository.FindAsync<Location>(x => x.Id == refund.StoreId, ct) ?? throw PosException.Missing();
         var lines = await Repository.ListAsync<AlphaRefundLine, AlphaRefundLine>(x => x.RefundId == refundId, x => x, MaximumCartLines, ct);
         return ResponseMessage.Ok(new RefundReceiptView(refund.Id, refund.Kind, refund.ReceiptNumber, sale.Id, sale.ReceiptNumber,

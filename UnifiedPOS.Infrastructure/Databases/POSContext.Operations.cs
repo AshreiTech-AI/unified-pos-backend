@@ -107,6 +107,20 @@ public partial class POSContext
         refundLine.HasIndex(x => x.SaleLineId);
         refundLine.ToTable("AlphaRefundLine", t => t.HasCheckConstraint("CK_AlphaRefundLine_Values", "[Quantity] > 0 AND [AmountCents] >= 0"));
 
+        var refundRequest = modelBuilder.Entity<AlphaRefundRequest>();
+        refundRequest.HasOne<CheckoutDraft>().WithMany().HasForeignKey(x => x.SaleId).OnDelete(DeleteBehavior.Restrict);
+        refundRequest.HasOne<AlphaRefund>().WithMany().HasForeignKey(x => x.RefundId).OnDelete(DeleteBehavior.Restrict);
+        refundRequest.Property(x => x.Currency).HasMaxLength(3);
+        refundRequest.Property(x => x.Method).HasMaxLength(16);
+        refundRequest.Property(x => x.Issue).HasMaxLength(200);
+        refundRequest.Property(x => x.DecisionNote).HasMaxLength(200);
+        refundRequest.Property(x => x.Status).HasMaxLength(8);
+        refundRequest.Property(x => x.Revision).IsConcurrencyToken();
+        refundRequest.HasIndex(x => new { x.OrganizationId, x.Status, x.CreatedOn });
+        // At most one request can wait for a decision per sale, even under concurrent submissions.
+        refundRequest.HasIndex(x => x.SaleId).IsUnique().HasFilter("[Status] = 'pending'");
+        refundRequest.ToTable("AlphaRefundRequest", t => t.HasCheckConstraint("CK_AlphaRefundRequest_Values", "[Status] IN ('pending','approved','rejected') AND [Method] IN ('cash','card-external') AND [Revision] > 0"));
+
         var online = modelBuilder.Entity<RegisterOnlineInterval>();
         // Heartbeat history is operational telemetry and goes with its register.
         online.HasOne<Register>().WithMany().HasForeignKey(x => x.RegisterId).OnDelete(DeleteBehavior.Cascade);

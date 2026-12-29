@@ -104,6 +104,10 @@ public interface IAlphaService
     Task<ResponseMessage> RefundReceiptSaleAsync(Guid storeId, long receiptNumber, UnifiedPOS.Application.DTOs.OperationsDTO.RefundInput model, string key, CancellationToken ct);
     Task<ResponseMessage> RefundSaleAsync(Guid saleId, UnifiedPOS.Application.DTOs.OperationsDTO.RefundInput model, string key, CancellationToken ct);
     Task<ResponseMessage> VoidSaleAsync(Guid saleId, UnifiedPOS.Application.DTOs.OperationsDTO.VoidInput model, string key, CancellationToken ct);
+    Task<ResponseMessage> RequestRefundAsync(Guid storeId, long receiptNumber, UnifiedPOS.Application.DTOs.RefundRequestDTO.RefundRequestInput model, string key, CancellationToken ct);
+    Task<ResponseMessage> RefundRequestsAsync(Guid organizationId, Guid? storeId, string? status, Pagination page, CancellationToken ct);
+    Task<ResponseMessage> ApproveRefundRequestAsync(Guid id, UnifiedPOS.Application.DTOs.RefundRequestDTO.RefundApprovalInput model, string key, CancellationToken ct);
+    Task<ResponseMessage> RejectRefundRequestAsync(Guid id, UnifiedPOS.Application.DTOs.RefundRequestDTO.RefundRejectionInput model, string key, CancellationToken ct);
     Task<ResponseMessage> RefundReceiptAsync(Guid refundId, CancellationToken ct);
     Task<ResponseMessage> DiscountReportAsync(Guid organizationId, Insights.DashboardQuery query, CancellationToken ct);
     Task<ResponseMessage> CustomerReportAsync(Guid organizationId, Insights.DashboardQuery query, CancellationToken ct);
