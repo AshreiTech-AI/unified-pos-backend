@@ -147,7 +147,7 @@ public partial class POSContext
         applied.Property(x => x.Source).HasMaxLength(16);
         applied.Property(x => x.Reason).HasMaxLength(200);
         applied.HasIndex(x => x.CheckoutDraftId);
-        applied.ToTable("CheckoutDraftDiscount", t => t.HasCheckConstraint("CK_CheckoutDraftDiscount_Values", "[AmountCents] > 0 AND [Source] IN ('automatic','coupon','manual','cashier')"));
+        applied.ToTable("CheckoutDraftDiscount", t => t.HasCheckConstraint("CK_CheckoutDraftDiscount_Values", "[AmountCents] > 0 AND [Source] IN ('automatic','coupon','manual','cashier','points')"));
         var approval = modelBuilder.Entity<DiscountApproval>();
         approval.HasOne<Location>().WithMany().HasForeignKey(x => new { x.StoreId, x.OrganizationId }).HasPrincipalKey(x => new { x.Id, x.OrganizationId }).OnDelete(DeleteBehavior.Restrict);
         approval.HasOne<Register>().WithMany().HasForeignKey(x => new { x.RegisterId, x.StoreId }).HasPrincipalKey(x => new { x.Id, x.LocationId }).OnDelete(DeleteBehavior.Restrict);

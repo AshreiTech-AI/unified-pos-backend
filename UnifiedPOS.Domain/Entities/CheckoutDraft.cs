@@ -3,6 +3,9 @@ namespace UnifiedPOS.Domain.Entities;
 // Separate from inventory-backed legacy carts: this records local entered-price estimates.
 public class CheckoutDraft : Entity
 {
+    // Loyalty: points used on this sale, and points it earned once completed.
+    public int PointsRedeemed { get; set; }
+    public int PointsEarned { get; set; }
     public Guid OrganizationId { get; set; }
     public Guid StoreId { get; set; }
     public Guid RegisterId { get; set; }

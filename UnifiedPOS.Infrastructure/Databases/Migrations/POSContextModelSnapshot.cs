@@ -659,6 +659,12 @@ namespace UnifiedPOS.Infrastructure.Databases.Migrations
                     b.Property<long>("PlannedCashCents")
                         .HasColumnType("bigint");
 
+                    b.Property<int>("PointsEarned")
+                        .HasColumnType("int");
+
+                    b.Property<int>("PointsRedeemed")
+                        .HasColumnType("int");
+
                     b.Property<long?>("ReceiptNumber")
                         .HasColumnType("bigint");
 
@@ -797,7 +803,7 @@ namespace UnifiedPOS.Infrastructure.Databases.Migrations
 
                     b.ToTable("CheckoutDraftDiscount", null, t =>
                         {
-                            t.HasCheckConstraint("CK_CheckoutDraftDiscount_Values", "[AmountCents] > 0 AND [Source] IN ('automatic','coupon','manual','cashier')");
+                            t.HasCheckConstraint("CK_CheckoutDraftDiscount_Values", "[AmountCents] > 0 AND [Source] IN ('automatic','coupon','manual','cashier','points')");
                         });
                 });
 

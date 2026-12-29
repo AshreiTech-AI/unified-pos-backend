@@ -13,11 +13,13 @@ public sealed partial class AlphaService
     public const string ManualDiscountSource = "manual";
     public const string CashierDiscountSource = "cashier";
     private const string CashierDiscountName = "Manual discount";
+    public const string PointsDiscountSource = "points";
+    private const string PointsDiscountName = "Loyalty points";
     private const int MaximumActiveDiscounts = 500;
     private static readonly TimeSpan DiscountApprovalLifetime = TimeSpan.FromMinutes(15);
 
     private sealed record AppliedDiscount(Guid? DiscountId, long? DiscountRevision, string Name, string Source, long AmountCents, string? Reason, Guid? ApprovalId);
-    private sealed record DiscountOutcome(AppliedDiscount[] Applied)
+    private sealed record DiscountOutcome(AppliedDiscount[] Applied, int PointsRedeemed = 0)
     {
         public long TotalCents => Applied.Sum(x => x.AmountCents);
         public static readonly DiscountOutcome None = new([]);
@@ -73,7 +75,15 @@ public sealed partial class AlphaService
         var configured = await ConfiguredDiscountAsync(model, store, lines, coupon, ct);
         if (configured != null) applied.Add(configured);
         if (model.ManualDiscount != null) applied.Add(CashierDiscount(model, gross - (configured?.AmountCents ?? 0)));
-        return applied.Count == 0 ? DiscountOutcome.None : new([.. applied]);
+        var points = 0;
+        if (model.RedeemPoints > 0)
+        {
+            // Points pay for what is left after the other discounts.
+            var redemption = await RedeemAsync(model, store, gross, applied.Sum(x => x.AmountCents), ct);
+            points = redemption.PointsApplied;
+            applied.Add(new(null, null, PointsDiscountName, PointsDiscountSource, redemption.ValueCents, $"{points} points", null));
+        }
+        return applied.Count == 0 ? DiscountOutcome.None : new([.. applied], points);
     }
 
     // Explicit selections (coupon or a manual-method discount) take precedence; otherwise the best automatic discount applies.

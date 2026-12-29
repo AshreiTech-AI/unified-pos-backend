@@ -106,6 +106,13 @@ public sealed class LoyaltyRegisterService(
         return result;
     }
 
+    public async Task<SaleResult> RecordWithinAsync(CommitSaleInput input, CancellationToken ct)
+    {
+        var store = await ActiveStoreAsync(input.Sale.StoreId, ct);
+        var settings = await settingsService.GetAsync(OrgId, ct);
+        return await CommitCoreAsync(input, store, settings, ct);
+    }
+
     /// <summary>
     /// BR-V01: puts the redeemed points back (into their original lots while those are still valid, otherwise into a
     /// new lot per BR-V04), then reverses the earned points, taking from the sale's own lot first. A reversal larger

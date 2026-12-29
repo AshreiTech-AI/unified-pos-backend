@@ -8,6 +8,9 @@ namespace UnifiedPOS.Application.Interfaces.ServiceInterface
         Task<MemberLookup> LookupAsync(string? memberCode, string? phone, CancellationToken ct);
         Task<SaleQuote> QuoteAsync(SaleInput input, CancellationToken ct);
         Task<SaleResult> CommitAsync(CommitSaleInput input, CancellationToken ct);
+
+        /// <summary>Records a sale inside the caller's transaction, so it commits or rolls back with the POS sale.</summary>
+        Task<SaleResult> RecordWithinAsync(CommitSaleInput input, CancellationToken ct);
         Task<VoidResult> VoidAsync(Guid transactionId, CancellationToken ct);
 
         /// <summary>A store's sales on one local date (today if omitted), newest first; the caller's own store when none is given.</summary>

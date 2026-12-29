@@ -10,7 +10,7 @@ using static UnifiedPOS.Application.DTOs.AlphaDTO;
 
 namespace UnifiedPOS.Application.Services;
 
-public sealed partial class AlphaService(IUnitOfWork uow, IRequestContext request, IPasswordHasher<User> hasher)
+public sealed partial class AlphaService(IUnitOfWork uow, IRequestContext request, IPasswordHasher<User> hasher, ILoyaltyRegisterService? loyalty = null)
     : ServiceBase(uow, request), IAlphaService
 {
     private IAlphaRepository Repository => uow.AlphaRepository;
