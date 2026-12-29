@@ -1,6 +1,6 @@
 namespace UnifiedPOS.Domain.Entities;
 
-/// <summary>Immutable warehouse ledger entry. StoreId names the receiving store of a transfer.</summary>
+/// <summary>Immutable warehouse ledger entry. StoreId names the store of a transfer or return.</summary>
 public class WarehouseMovement : Entity
 {
     public Guid OrganizationId { get; set; }

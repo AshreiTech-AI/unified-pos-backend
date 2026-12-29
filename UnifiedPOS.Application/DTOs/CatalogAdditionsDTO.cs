@@ -39,6 +39,15 @@ public static class CatalogAdditionsDTO
         [StringLength(500)] public string Note { get; set; } = "";
     }
 
+    /// <summary>Pieces a store sends back to the central warehouse.</summary>
+    public class WarehouseReturnInput
+    {
+        public Guid ProductId { get; set; }
+        public Guid StoreId { get; set; }
+        [Range(1, 1_000_000)] public int Quantity { get; set; }
+        [StringLength(500)] public string Note { get; set; } = "";
+    }
+
     public class TransferLineInput : StoreQuantityInput
     {
         public Guid ProductId { get; set; }

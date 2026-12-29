@@ -10,6 +10,7 @@ public sealed partial class AlphaService
     public const string WarehouseReceiptReason = "received";
     public const string TransferReason = "transfer";
     public const string CountReason = "count";
+    public const string ReturnReason = "return";
 
     public async Task<ResponseMessage> WarehouseStockAsync(Guid organizationId, Guid[]? productIds, Pagination page, CancellationToken ct)
     {
@@ -94,6 +95,23 @@ public sealed partial class AlphaService
         }
         else if (model.Quantity != warehouse.Quantity) MoveWarehouse(warehouse, model.Quantity - warehouse.Quantity, CountReason, note, null);
         AuditOrganization(organizationId, "Alpha.Warehouse.Counted", product.Id);
+        return new WarehouseBalanceView(product.Id, warehouse.Quantity);
+    }, ct);
+
+    public Task<ResponseMessage> ReturnStockAsync(Guid organizationId, WarehouseReturnInput model, string key, CancellationToken ct) => MutateAsync("Alpha.Warehouse.Return", key, new { organizationId, model }, async () =>
+    {
+        await WarehouseScopeAsync(organizationId, ct);
+        var product = await StockProductAsync(organizationId, model.ProductId, ct);
+        var note = TrimNote(model.Note);
+        if (model.Quantity is < 1 or > UnifiedPOS.Application.DTOs.InsightsDTO.MaximumStockDelta) throw PosException.Invalid("Quantity must be 1–1,000,000.");
+        var store = await Repository.FindAsync<Location>(x => x.Id == model.StoreId && x.OrganizationId == organizationId && x.IsActive, ct)
+            ?? throw PosException.Invalid("Choose an active store of this organization.");
+        var stock = await StockRowAsync(store.Id, product.Id, ct);
+        if (model.Quantity > stock.Quantity) throw PosException.Conflict($"{store.Name} has only {stock.Quantity:0.###} of {product.Name}.");
+        var warehouse = await WarehouseRowAsync(organizationId, product.Id, ct);
+        AddStoreStock(organizationId, stock, -model.Quantity, ReturnReason, note, null);
+        MoveWarehouse(warehouse, model.Quantity, ReturnReason, note, store.Id);
+        AuditOrganization(organizationId, "Alpha.Warehouse.Returned", product.Id);
         return new WarehouseBalanceView(product.Id, warehouse.Quantity);
     }, ct);
 

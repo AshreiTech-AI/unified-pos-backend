@@ -35,6 +35,7 @@ public interface IAlphaService
     Task<ResponseMessage> WarehouseOverviewAsync(Guid organizationId, string? show, Pagination page, CancellationToken ct);
     Task<ResponseMessage> CountStockAsync(Guid organizationId, UnifiedPOS.Application.DTOs.CatalogAdditionsDTO.WarehouseCountInput model, string key, CancellationToken ct);
     Task<ResponseMessage> ReceiveIntoWarehouseAsync(Guid organizationId, UnifiedPOS.Application.DTOs.CatalogAdditionsDTO.WarehouseReceiptInput model, string key, CancellationToken ct);
+    Task<ResponseMessage> ReturnStockAsync(Guid organizationId, UnifiedPOS.Application.DTOs.CatalogAdditionsDTO.WarehouseReturnInput model, string key, CancellationToken ct);
     Task<ResponseMessage> TransferStockAsync(Guid organizationId, UnifiedPOS.Application.DTOs.CatalogAdditionsDTO.TransferInput model, string key, CancellationToken ct);
     Task<ResponseMessage> TransfersAsync(Guid organizationId, Pagination page, CancellationToken ct);
     Task<ResponseMessage> ImportProductsAsync(Guid organizationId, UnifiedPOS.Application.DTOs.CatalogAdditionsDTO.ProductImportInput model, string key, CancellationToken ct);

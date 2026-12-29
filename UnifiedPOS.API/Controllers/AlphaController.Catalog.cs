@@ -42,6 +42,10 @@ public sealed partial class AlphaController
     [ProducesResponseType(typeof(Envelope<WarehouseBalanceView>), 200)]
     [HttpPost("organizations/{organizationId:guid}/warehouse/receipts")] public Task<ResponseMessage> ReceiveIntoWarehouse(Guid organizationId, WarehouseReceiptInput model, [FromHeader(Name = "Idempotency-Key")] string key, CancellationToken ct) => service.ReceiveIntoWarehouseAsync(organizationId, model, key, ct);
 
+    [EndpointDescription("Send store stock back to the warehouse; 409 when the store holds less than requested. PlatformAdmin or Owner/Admin.")]
+    [ProducesResponseType(typeof(Envelope<WarehouseBalanceView>), 200)]
+    [HttpPost("organizations/{organizationId:guid}/warehouse/returns")] public Task<ResponseMessage> ReturnToWarehouse(Guid organizationId, WarehouseReturnInput model, [FromHeader(Name = "Idempotency-Key")] string key, CancellationToken ct) => service.ReturnStockAsync(organizationId, model, key, ct);
+
     [EndpointDescription("Move warehouse stock to stores, atomically; 409 when the warehouse holds less than requested. PlatformAdmin or Owner/Admin.")]
     [ProducesResponseType(typeof(Envelope<WarehouseBalanceView[]>), 200)]
     [HttpPost("organizations/{organizationId:guid}/transfers")] public Task<ResponseMessage> Transfer(Guid organizationId, TransferInput model, [FromHeader(Name = "Idempotency-Key")] string key, CancellationToken ct) => service.TransferStockAsync(organizationId, model, key, ct);

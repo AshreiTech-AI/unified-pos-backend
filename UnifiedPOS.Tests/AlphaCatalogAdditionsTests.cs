@@ -191,6 +191,33 @@ public partial class AlphaWorkflowTests
     }
 
     [Fact]
+    public async Task StoreStockReturnsToTheWarehouseWithoutGoingNegative()
+    {
+        using var f = await Fixture.Create();
+        var admin = await f.AddActor(UserRole.Admin);
+        var service = f.For(admin.User, admin.Session);
+        var organizationId = f.Actor.OrganizationId;
+        await service.ReceiveIntoWarehouseAsync(organizationId,
+            new() { ProductId = f.Product.Id, Quantity = 10, Allocations = [new() { StoreId = f.Store.Id, Quantity = 8 }] }, Key(), default);
+
+        await AssertStatus(409, () => service.ReturnStockAsync(organizationId, new() { ProductId = f.Product.Id, StoreId = f.Store.Id, Quantity = 9 }, Key(), default));
+        await AssertStatus(400, () => service.ReturnStockAsync(organizationId, new() { ProductId = f.Product.Id, StoreId = f.Store.Id, Quantity = 0 }, Key(), default));
+        var key = Key();
+        var back = new WarehouseReturnInput { ProductId = f.Product.Id, StoreId = f.Store.Id, Quantity = 5 };
+        Assert.Equal(7, Data<WarehouseBalanceView>(await service.ReturnStockAsync(organizationId, back, key, default)).OnHand);
+        // A retried request does not move the pieces twice.
+        await service.ReturnStockAsync(organizationId, back, key, default);
+        await AssertStatus(403, () => f.Service.ReturnStockAsync(organizationId, back, Key(), default));
+
+        f.Context.ChangeTracker.Clear();
+        Assert.Equal(7, (await f.Context.Set<WarehouseStock>().SingleAsync()).Quantity);
+        Assert.Equal(3, (await f.Context.Set<StoreStock>().SingleAsync()).Quantity);
+        var movement = await f.Context.Set<WarehouseMovement>().SingleAsync(x => x.Reason == "return");
+        Assert.Equal(5, movement.QuantityDelta);
+        Assert.Equal(f.Store.Id, movement.StoreId);
+    }
+
+    [Fact]
     public async Task SalesDeductTrackedStockAndRefundsRestockOnlyWhenChosen()
     {
         using var f = await Fixture.Create();
