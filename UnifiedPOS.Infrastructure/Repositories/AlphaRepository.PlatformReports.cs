@@ -41,7 +41,7 @@ public sealed partial class AlphaRepository
                 StoreId = x.StoreId, Detail = "", AmountCents = x.AmountCents, Currency = x.Currency, CreatedAt = x.CreatedOn, EntityId = x.SaleId });
         var stock = context.Set<StockMovement>().AsNoTracking().Where(x =>
             (organizationId == null || x.OrganizationId == organizationId) && (storeId == null || x.StoreId == storeId) &&
-            x.CreatedOn >= since && x.DraftId == null && currency == null)
+            x.CreatedOn >= since && x.DraftId == null && x.Reason != "transfer" && currency == null)
             .Select(x => new ExceptionRow { Source = ExceptionSource.StockAdjustment, Kind = "stock-adjustment", Id = x.Id, OrganizationId = x.OrganizationId,
                 StoreId = x.StoreId, Detail = x.Reason, AmountCents = null, Currency = null, CreatedAt = x.CreatedOn, EntityId = x.ProductId });
         var variances = context.Set<CashShift>().AsNoTracking().Where(x =>

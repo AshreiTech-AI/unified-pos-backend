@@ -154,7 +154,7 @@ public partial class AlphaWorkflowTests
         Assert.Equal(TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("Asia/Karachi")).ToString("yyyy-MM-dd'T'HH':00'"), row.Key);
         Assert.Equal((25L, 1), (row.DiscountCents!.Value, row.DiscountedSalesCount!.Value));
         var owner = await f.AddActor(UserRole.Owner);
-        Assert.Equal("UTC", Assert.IsType<SalesReportView>((await f.For(owner.User, owner.Session).SalesReportAsync(f.Actor.OrganizationId, Today(), default)).data).TimeZoneId);
+        Assert.Equal("Asia/Karachi", Assert.IsType<SalesReportView>((await f.For(owner.User, owner.Session).SalesReportAsync(f.Actor.OrganizationId, Today(), default)).data).TimeZoneId);
         await AssertStatus(400, () => manager.SalesReportAsync(f.Actor.OrganizationId, new() { From = DateTime.UtcNow.AddDays(-400), To = DateTime.UtcNow, GroupBy = "day" }, default));
         Assert.Empty(Assert.IsType<SalesReportView>((await manager.SalesReportAsync(f.Actor.OrganizationId, new() { From = DateTime.UtcNow.AddDays(-30), To = DateTime.UtcNow.AddDays(-29), GroupBy = "store" }, default)).data).Rows);
     }

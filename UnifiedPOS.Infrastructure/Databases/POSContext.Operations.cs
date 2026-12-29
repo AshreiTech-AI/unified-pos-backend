@@ -65,7 +65,7 @@ public partial class POSContext
         stockMovement.Property(x => x.Reason).HasMaxLength(16);
         stockMovement.Property(x => x.Note).HasMaxLength(500);
         stockMovement.ToTable("StockMovement", t => t.HasCheckConstraint("CK_StockMovement_Values",
-            "[QuantityDelta] <> 0 AND [Reason] IN ('received','damaged','count','other','sale','refund','void') AND (([Reason] = 'sale' AND [DraftId] IS NOT NULL AND [QuantityDelta] < 0) OR ([Reason] IN ('refund','void') AND [DraftId] IS NOT NULL AND [QuantityDelta] > 0) OR ([Reason] NOT IN ('sale','refund','void') AND [DraftId] IS NULL))"));
+            "[QuantityDelta] <> 0 AND [Reason] IN ('received','damaged','count','other','transfer','sale','refund','void') AND (([Reason] = 'sale' AND [DraftId] IS NOT NULL AND [QuantityDelta] < 0) OR ([Reason] IN ('refund','void') AND [DraftId] IS NOT NULL AND [QuantityDelta] > 0) OR ([Reason] NOT IN ('sale','refund','void') AND [DraftId] IS NULL))"));
         modelBuilder.Entity<StoreStock>().ToTable("StoreStock", t => t.HasCheckConstraint("CK_StoreStock_ReorderLevel", "[ReorderLevel] BETWEEN 0 AND 1000000"));
 
         modelBuilder.Entity<Register>().Property(x => x.ReceiptPrinter).HasMaxLength(100);

@@ -23,6 +23,7 @@ builder.Services.AddScoped<IJwtService, JwtService>();
 builder.Services.AddExceptionHandler<ApiExceptionHandler>();
 builder.Services.AddProblemDetails();
 builder.Services.AddControllers(options => options.Filters.Add(new ProducesAttribute("application/json")))
+    .AddJsonOptions(options => options.JsonSerializerOptions.Converters.Add(new UnifiedPOS.API.Infrastructure.UtcDateTimeConverter()))
     .ConfigureApiBehaviorOptions(options => options.InvalidModelStateResponseFactory = context =>
         LoyaltyApiAttribute.AppliesTo(context.HttpContext)
             ? LoyaltyApiAttribute.FromModelState(context)
@@ -59,12 +60,16 @@ builder.Services.AddCors(options => options.AddPolicy("Frontend", policy =>
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    // The web app calls this API from one server address, so signed-in traffic is counted per user.
     options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
-        RateLimitPartition.GetFixedWindowLimiter(context.Connection.RemoteIpAddress?.ToString() ?? "unknown", _ =>
-            new FixedWindowRateLimiterOptions { PermitLimit = 120, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+        RateLimitPartition.GetFixedWindowLimiter(
+            context.User.FindFirst(JwtClaims.UserId)?.Value
+                ?? context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            _ => new FixedWindowRateLimiterOptions { PermitLimit = 600, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+    // Shared by everyone signing in through the web app. Guessing one password is stopped by the account lockout.
     options.AddFixedWindowLimiter("authentication", limiter =>
     {
-        limiter.PermitLimit = 10;
+        limiter.PermitLimit = 60;
         limiter.Window = TimeSpan.FromMinutes(1);
         limiter.QueueLimit = 0;
     });
@@ -141,8 +146,8 @@ app.UseStatusCodePages(async statusContext =>
 app.UseMiddleware<CorrelationIdMiddleware>();
 if (!app.Environment.IsDevelopment()) app.UseHttpsRedirection();
 app.UseCors("Frontend");
-app.UseRateLimiter();
 app.UseAuthentication();
+app.UseRateLimiter();
 app.UseMiddleware<SessionValidationMiddleware>();
 app.UseAuthorization();
 app.MapOpenApi("/openapi/{documentName}.json");

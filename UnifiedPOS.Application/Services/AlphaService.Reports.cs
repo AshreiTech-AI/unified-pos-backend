@@ -144,9 +144,16 @@ public sealed partial class AlphaService
         return peaks;
     }
 
-    // Day and hour buckets use the store's zone when the report is pinned to one store, otherwise UTC; the response names the zone.
-    private async Task<TimeZoneInfo> ReportZoneAsync(ReportScope scope, CancellationToken ct) => scope.StoreId is Guid storeId &&
-        await Repository.FindAsync<Location>(x => x.Id == storeId, ct) is { } store ? StoreTimeZone(store) : TimeZoneInfo.Utc;
+    // Day and hour buckets use the zone every store in the report shares, otherwise UTC; the response names the zone.
+    private async Task<TimeZoneInfo> ReportZoneAsync(ReportScope scope, CancellationToken ct)
+    {
+        if (scope.StoreId is Guid storeId)
+            return await Repository.FindAsync<Location>(x => x.Id == storeId, ct) is { } store ? StoreTimeZone(store) : TimeZoneInfo.Utc;
+        if (scope.OrganizationId == Guid.Empty) return TimeZoneInfo.Utc;
+        var stores = await Repository.ListAsync<Location, Location>(x => x.OrganizationId == scope.OrganizationId && x.IsActive, x => x, 1000, ct);
+        var zones = stores.Select(StoreTimeZone).DistinctBy(x => x.Id).Take(2).ToArray();
+        return zones.Length == 1 ? zones[0] : TimeZoneInfo.Utc;
+    }
 
     private static string LocalBucket(string slotKey, TimeZoneInfo zone, string groupBy)
     {

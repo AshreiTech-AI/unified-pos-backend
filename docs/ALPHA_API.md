@@ -1260,7 +1260,7 @@ Rows and totals gain:
 - `averageCheckoutSeconds`: from draft creation to completion.
 - `activeRegisterMinutes`: for `groupBy=hour|register` only, built from heartbeat intervals.
 
-The response states `timeZoneId`. Day and hour buckets use the store zone when the report is pinned to one store, and UTC otherwise. The CSV adds the same columns plus `key=total` rows.
+The response states `timeZoneId`. Day and hour buckets use the store zone when the report is pinned to one store or every active store of the organization shares one zone, and UTC otherwise. The CSV adds the same columns plus `key=total` rows.
 
 ### Product cost
 - `PUT /products/{id}` accepts `costCents` or `clearCost` (sending both returns 400; omitting both keeps the cost).
@@ -1294,7 +1294,7 @@ Returns:
 - `GET /organizations/{org}/reports/target?period&periodStart&storeId&currency` returns `{actualCents, targetCents|null, projectedCents, elapsedBasisPoints, attainmentBasisPoints, projectedAttainmentBasisPoints, method: "linear-run-rate"}`.
   - `actualCents` is net sales from the period start to now.
   - `projectedCents = actualCents × 10000 / elapsedBasisPoints`. A finished period projects its actual amount.
-  - The period runs in the store zone (UTC organization-wide). It defaults to the current month in the organization currency.
+  - The period runs in the store zone; organization-wide it uses the zone all active stores share, otherwise UTC. It defaults to the current month in the organization currency.
 
 ### `GET /organizations/{org}/reports/overview?period=today|week|month|year&storeId&currency`
 - Covers a single currency (the organization currency by default).

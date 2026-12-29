@@ -244,7 +244,7 @@ public sealed partial class AlphaService
             x => new ExceptionItem(x.Kind, x.Id, x.Kind == VoidKind ? "Sale voided" : "Sale refunded", "Receipt " + x.ReceiptNumber + " by " + x.Method,
                 x.StoreId, x.AmountCents, x.Currency, x.CreatedOn, x.SaleId), MaximumExceptionsPerKind, ct));
         items.AddRange(await Repository.ListAsync<StockMovement, ExceptionItem>(x => x.OrganizationId == organizationId && (storeId == null || x.StoreId == storeId) && x.CreatedOn >= since &&
-                x.DraftId == null,
+                x.DraftId == null && x.Reason != TransferReason,
             x => new ExceptionItem("stock-adjustment", x.Id, "Manual stock adjustment", "Reason: " + x.Reason,
                 x.StoreId, null, null, x.CreatedOn, x.ProductId), MaximumExceptionsPerKind, ct));
         items.AddRange(await Repository.ListAsync<CashShift, ExceptionItem>(x => x.OrganizationId == organizationId && (storeId == null || x.StoreId == storeId) &&
