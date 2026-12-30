@@ -24,10 +24,10 @@ public sealed class LoyaltyRaffleAdminService(
     private const string VoucherPrefix = "RV-";
 
     /// <summary>Every period, newest first, with its pool and winners.</summary>
-    public async Task<IReadOnlyList<RaffleSummary>> ListAsync(CancellationToken ct)
+    public async Task<IReadOnlyList<RaffleSummary>> ListAsync(CancellationToken ct, int skip = 0, int take = int.MaxValue)
     {
         EnsureAdmin();
-        var raffles = await uow.LoyaltyProgramRepository.ListRafflesAsync(OrgId, ct);
+        var raffles = await uow.LoyaltyProgramRepository.ListRafflesAsync(OrgId, ct, skip, take);
         var pools = (await uow.LoyaltyProgramRepository.ListPoolsAsync(OrgId, ct)).ToLookup(p => p.RaffleId);
         var winners = (await uow.LoyaltyProgramRepository.ListWinnersAsync(OrgId, ct)).ToLookup(x => x.Winner.RaffleId);
 
@@ -41,7 +41,7 @@ public sealed class LoyaltyRaffleAdminService(
     }
 
     /// <summary>The period's participants, most entries first, at the period's points per entry.</summary>
-    public async Task<IReadOnlyList<RaffleEntrySummary>> EntriesAsync(Guid raffleId, CancellationToken ct)
+    public async Task<IReadOnlyList<RaffleEntrySummary>> EntriesAsync(Guid raffleId, CancellationToken ct, int skip = 0, int take = int.MaxValue)
     {
         EnsureAdmin();
         var raffle = await uow.LoyaltyProgramRepository.FindRaffleAsync(OrgId, raffleId, ct, tracked: false)
@@ -55,6 +55,8 @@ public sealed class LoyaltyRaffleAdminService(
             .OrderByDescending(e => e.Entries)
             .ThenByDescending(e => e.ExpiredPoints)
             .ThenBy(e => e.Member.MemberCode, StringComparer.Ordinal)
+            .Skip(skip)
+            .Take(take)
             .ToList();
     }
 

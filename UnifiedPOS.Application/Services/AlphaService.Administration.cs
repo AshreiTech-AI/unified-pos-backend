@@ -142,7 +142,7 @@ public sealed partial class AlphaService
         return MapRegister(register);
     }, ct);
 
-    public async Task<ResponseMessage> AccountsAsync(Guid organizationId, Guid? storeId, Pagination page, CancellationToken ct)
+    public async Task<ResponseMessage> AccountsAsync(Guid organizationId, Guid? storeId, Pagination page, CancellationToken ct, UserRole[]? roles = null)
     {
         await OrganizationScopeAsync(organizationId, ct);
         if (request.Role == UserRole.Cashier) throw PosException.Forbidden();
@@ -153,8 +153,10 @@ public sealed partial class AlphaService
             storeId = selected;
         }
         if (storeId.HasValue) await StoreScopeAsync(organizationId, storeId.Value, false, ct);
+        // Filtering by role here lets each list ask for one page of just its own accounts.
+        var wanted = roles is { Length: > 0 } ? roles : null;
         return ResponseMessage.Ok(await Repository.PageAsync<User, AccountView>(x => x.OrganizationId == organizationId && x.Role != UserRole.PlatformAdmin && (!storeId.HasValue || x.Locations.Any(l => l.LocationId == storeId)) &&
-            (request.Role != UserRole.Manager || x.Role == UserRole.Cashier) && (page.SearchString == null || x.UserName.Contains(page.SearchString)),
+            (request.Role != UserRole.Manager || x.Role == UserRole.Cashier) && (wanted == null || wanted.Contains(x.Role)) && (page.SearchString == null || x.UserName.Contains(page.SearchString) || x.DisplayName.Contains(page.SearchString)),
             x => new AccountView(x.Id, x.DisplayName == "" ? x.UserName : x.DisplayName, x.UserName, x.Role, x.IsActive, x.Locations.Select(l => l.LocationId).ToArray(), x.Registers.Select(r => r.RegisterId).ToArray()), page, ct));
     }
 

@@ -11,7 +11,7 @@ namespace UnifiedPOS.Application.Interfaces.RepositoryInterface
         void AddSale(LoyaltyTransaction sale);
 
         /// <summary>A store's sales with their lines in a time window, newest first.</summary>
-        Task<List<LoyaltyTransaction>> ListSalesAsync(Guid storeId, DateTimeOffset from, DateTimeOffset to, CancellationToken ct = default);
+        Task<List<LoyaltyTransaction>> ListSalesAsync(Guid storeId, DateTimeOffset from, DateTimeOffset to, CancellationToken ct = default, int skip = 0, int take = int.MaxValue);
 
         /// <summary>True while the sale has a refund exception that is logged or approved.</summary>
         Task<bool> HasOpenRefundExceptionAsync(Guid transactionId, CancellationToken ct = default);

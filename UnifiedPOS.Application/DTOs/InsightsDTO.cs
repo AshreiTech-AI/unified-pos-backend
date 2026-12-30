@@ -145,6 +145,8 @@ public static class InsightsDTO
         public DateTime? From { get; set; }
         public DateTime? To { get; set; }
         [RegularExpression("^(PKR|USD|EUR|GBP|AED|CAD|AUD)$")] public string? Currency { get; set; }
+        /// <summary>Newest first when omitted.</summary>
+        [RegularExpression("^(newest|oldest|amount-desc|amount-asc)$")] public string? Sort { get; set; }
     }
     public class PlatformReportQuery : ReportQuery
     {

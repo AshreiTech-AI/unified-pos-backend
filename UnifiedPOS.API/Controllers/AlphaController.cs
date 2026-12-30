@@ -75,7 +75,7 @@ public sealed partial class AlphaController(IAlphaService service) : ControllerB
     [ProducesResponseType(typeof(Envelope<RegisterView>), 200)]
     [HttpPut("stores/{storeId:guid}/registers/{id:guid}")] public Task<ResponseMessage> UpdateRegister(Guid storeId, Guid id, RegisterRequest model, [FromHeader(Name = "Idempotency-Key")] string key, CancellationToken ct) => service.SaveRegisterAsync(storeId, id, model, key, ct);
     [ProducesResponseType(typeof(Envelope<DataListResponse<AccountView>>), 200)]
-    [HttpGet("organizations/{organizationId:guid}/accounts")] public Task<ResponseMessage> Accounts(Guid organizationId, [FromQuery] Guid? storeId, [FromQuery] Pagination page, CancellationToken ct) => service.AccountsAsync(organizationId, storeId, page, ct);
+    [HttpGet("organizations/{organizationId:guid}/accounts")] public Task<ResponseMessage> Accounts(Guid organizationId, [FromQuery] Guid? storeId, [FromQuery] Pagination page, CancellationToken ct, [FromQuery] UnifiedPOS.Domain.Enums.UserRole[]? roles = null) => service.AccountsAsync(organizationId, storeId, page, ct, roles);
     [ProducesResponseType(typeof(Envelope<AccountView>), 200)]
     [HttpPost("organizations/{organizationId:guid}/accounts")] public Task<ResponseMessage> CreateAccount(Guid organizationId, AccountInput model, [FromHeader(Name = "Idempotency-Key")] string key, CancellationToken ct) => service.CreateAccountAsync(organizationId, model, key, ct);
     [ProducesResponseType(typeof(Envelope<AccountView>), 200)]
@@ -85,7 +85,7 @@ public sealed partial class AlphaController(IAlphaService service) : ControllerB
     [ProducesResponseType(typeof(Envelope<DataListResponse<CategoryView>>), 200)]
     [HttpGet("organizations/{organizationId:guid}/categories")] public Task<ResponseMessage> Categories(Guid organizationId, [FromQuery] Pagination page, CancellationToken ct) => service.CategoriesAsync(organizationId, page, ct);
     [ProducesResponseType(typeof(Envelope<DataListResponse<ProductView>>), 200)]
-    [HttpGet("organizations/{organizationId:guid}/products")] public Task<ResponseMessage> Products(Guid organizationId, [FromQuery] Guid? storeId, [FromQuery] string status, [FromQuery] Pagination page, CancellationToken ct, [FromQuery] bool sellableOnly = false, [FromQuery] Guid? parentId = null) => service.ProductsAsync(organizationId, storeId, status, page, ct, sellableOnly, parentId);
+    [HttpGet("organizations/{organizationId:guid}/products")] public Task<ResponseMessage> Products(Guid organizationId, [FromQuery] Guid? storeId, [FromQuery] string status, [FromQuery] Pagination page, CancellationToken ct, [FromQuery] bool sellableOnly = false, [FromQuery] Guid? parentId = null, [FromQuery] Guid[]? productIds = null) => service.ProductsAsync(organizationId, storeId, status, page, ct, sellableOnly, parentId, productIds);
     [EndpointDescription("ProductView.reviewStatus is persisted review state: pending, approved, rejected, or not-required (never reviewed/not required). It is independent of syncStatus; review never synchronizes a product.")]
     [ProducesResponseType(typeof(Envelope<ProductView>), 200)]
     [HttpGet("products/{id:guid}")] public Task<ResponseMessage> Product(Guid id, CancellationToken ct) => service.ProductAsync(id, ct);
@@ -104,9 +104,9 @@ public sealed partial class AlphaController(IAlphaService service) : ControllerB
     [ProducesResponseType(typeof(Envelope<StoreProductPriceView>), 200)]
     [HttpPut("stores/{storeId:guid}/products/{productId:guid}/price")] public Task<ResponseMessage> SaveStoreProductPrice(Guid storeId, Guid productId, StoreProductPriceInput model, [FromHeader(Name = "Idempotency-Key")] string key, CancellationToken ct) => service.SaveStoreProductPriceAsync(storeId, productId, model, key, ct);
     [ProducesResponseType(typeof(Envelope<DataListResponse<DraftView>>), 200)]
-    [HttpGet("organizations/{organizationId:guid}/drafts")] public Task<ResponseMessage> Drafts(Guid organizationId, [FromQuery] Guid? storeId, [FromQuery] Pagination page, CancellationToken ct) => service.DraftsAsync(organizationId, storeId, false, page, ct);
+    [HttpGet("organizations/{organizationId:guid}/drafts")] public Task<ResponseMessage> Drafts(Guid organizationId, [FromQuery] Guid? storeId, [FromQuery] Pagination page, CancellationToken ct, [FromQuery] string? sort = null) => service.DraftsAsync(organizationId, storeId, false, page, ct, sort);
     [ProducesResponseType(typeof(Envelope<DataListResponse<DraftView>>), 200)]
-    [HttpGet("organizations/{organizationId:guid}/completed-sales")] public Task<ResponseMessage> CompletedSales(Guid organizationId, [FromQuery] Guid? storeId, [FromQuery] Pagination page, CancellationToken ct) => service.DraftsAsync(organizationId, storeId, true, page, ct);
+    [HttpGet("organizations/{organizationId:guid}/completed-sales")] public Task<ResponseMessage> CompletedSales(Guid organizationId, [FromQuery] Guid? storeId, [FromQuery] Pagination page, CancellationToken ct, [FromQuery] string? sort = null) => service.DraftsAsync(organizationId, storeId, true, page, ct, sort);
     [ProducesResponseType(typeof(Envelope<List<ActivityView>>), 200)]
     [HttpGet("organizations/{organizationId:guid}/activity")] public Task<ResponseMessage> Activity(Guid organizationId, [FromQuery] Guid? storeId, CancellationToken ct) => service.ActivityAsync(organizationId, storeId, ct);
     [ProducesResponseType(typeof(Envelope<DraftView>), 200)]

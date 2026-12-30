@@ -20,6 +20,6 @@ namespace UnifiedPOS.Application.Interfaces.ServiceInterface
         Task<VoidResult> VoidAsync(Guid transactionId, CancellationToken ct);
 
         /// <summary>A store's sales on one local date (today if omitted), newest first; the caller's own store when none is given.</summary>
-        Task<IReadOnlyList<SaleSummary>> ListForStoreAsync(Guid? storeId, DateOnly? localDate, CancellationToken ct);
+        Task<IReadOnlyList<SaleSummary>> ListForStoreAsync(Guid? storeId, DateOnly? localDate, CancellationToken ct, int skip = 0, int take = int.MaxValue);
     }
 }

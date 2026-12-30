@@ -24,7 +24,7 @@ namespace UnifiedPOS.Application.Interfaces.RepositoryInterface
         void AddRaffle(Raffle raffle);
         void AddContribution(RaffleContribution contribution);
         void AddWinner(RaffleWinner winner);
-        Task<List<Raffle>> ListRafflesAsync(Guid organizationId, CancellationToken ct = default);
+        Task<List<Raffle>> ListRafflesAsync(Guid organizationId, CancellationToken ct = default, int skip = 0, int take = int.MaxValue);
 
         /// <summary>Expired points per raffle and customer, over every period of the organization.</summary>
         Task<List<RafflePoolRow>> ListPoolsAsync(Guid organizationId, CancellationToken ct = default);
@@ -34,7 +34,7 @@ namespace UnifiedPOS.Application.Interfaces.RepositoryInterface
         Task<List<RafflePoolRow>> ListContributionTotalsAsync(Guid raffleId, bool activeOnly, CancellationToken ct = default);
 
         /// <summary>Promotions of the organization, newest first; with <paramref name="activeAt"/> only those running then (highest priority first).</summary>
-        Task<List<Promotion>> ListPromotionsAsync(Guid organizationId, DateTimeOffset? activeAt, Guid? storeId, CancellationToken ct = default);
+        Task<List<Promotion>> ListPromotionsAsync(Guid organizationId, DateTimeOffset? activeAt, Guid? storeId, CancellationToken ct = default, int skip = 0, int take = int.MaxValue);
         Task<Promotion?> FindPromotionAsync(Guid organizationId, Guid id, CancellationToken ct = default, bool tracked = true);
         void AddPromotion(Promotion promotion);
         Task<DateTimeOffset?> LastPromoPushAsync(Guid customerId, CancellationToken ct = default);

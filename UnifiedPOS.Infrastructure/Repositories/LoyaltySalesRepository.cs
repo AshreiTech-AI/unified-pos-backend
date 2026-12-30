@@ -21,10 +21,11 @@ namespace UnifiedPOS.Infrastructure.Repositories
 
         public void AddSale(LoyaltyTransaction sale) => context.Set<LoyaltyTransaction>().Add(sale);
 
-        public Task<List<LoyaltyTransaction>> ListSalesAsync(Guid storeId, DateTimeOffset from, DateTimeOffset to, CancellationToken ct = default) =>
+        public Task<List<LoyaltyTransaction>> ListSalesAsync(Guid storeId, DateTimeOffset from, DateTimeOffset to, CancellationToken ct = default, int skip = 0, int take = int.MaxValue) =>
             context.Set<LoyaltyTransaction>().AsNoTracking().Include(t => t.Lines)
                 .Where(t => t.StoreId == storeId && t.OccurredAt >= from && t.OccurredAt < to)
-                .OrderByDescending(t => t.OccurredAt)
+                .OrderByDescending(t => t.OccurredAt).ThenBy(t => t.Id)
+                .Skip(skip).Take(take)
                 .ToListAsync(ct);
 
         public Task<bool> HasOpenRefundExceptionAsync(Guid transactionId, CancellationToken ct = default) =>

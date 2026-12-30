@@ -14,10 +14,10 @@ public sealed class LoyaltyPromotionAdminService(
     ILogger<LoyaltyPromotionAdminService> logger) : LoyaltyServiceBase(uow, request), ILoyaltyPromotionAdminService
 {
     /// <summary>All promotions, newest first, including inactive and past ones.</summary>
-    public async Task<IReadOnlyList<Promotion>> ListAsync(CancellationToken ct)
+    public async Task<IReadOnlyList<Promotion>> ListAsync(CancellationToken ct, int skip = 0, int take = int.MaxValue)
     {
         EnsureAdmin();
-        return await uow.LoyaltyProgramRepository.ListPromotionsAsync(OrgId, null, null, ct);
+        return await uow.LoyaltyProgramRepository.ListPromotionsAsync(OrgId, null, null, ct, skip, take);
     }
 
     public async Task<Promotion> GetAsync(Guid promotionId, CancellationToken ct)

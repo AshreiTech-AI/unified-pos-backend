@@ -33,7 +33,7 @@ public sealed partial class AlphaService
         return ResponseMessage.Ok(await Repository.CategoriesAsync(organizationId, page, ct));
     }
 
-    public async Task<ResponseMessage> ProductsAsync(Guid organizationId, Guid? storeId, string status, Pagination page, CancellationToken ct, bool sellableOnly = false, Guid? parentId = null)
+    public async Task<ResponseMessage> ProductsAsync(Guid organizationId, Guid? storeId, string status, Pagination page, CancellationToken ct, bool sellableOnly = false, Guid? parentId = null, Guid[]? productIds = null)
     {
         await OrganizationScopeAsync(organizationId, ct);
         if (storeId.HasValue) await StoreScopeAsync(organizationId, storeId.Value, false, ct);
@@ -49,9 +49,12 @@ public sealed partial class AlphaService
         if (status is not ("pending" or "synced" or "all")) throw PosException.Invalid("Status must be pending, synced or all.");
         var synced = status == "synced";
         var all = status == "all";
+        // A register asks for just the products in its cart, never the whole catalog.
+        var ids = productIds is { Length: > 0 } ? productIds : null;
+        if (ids?.Length > 100) throw PosException.Invalid("Ask for at most 100 products at a time.");
         // Ordered by name so a product stays beside its variants across pages.
         var products = await Repository.PageOrderedAsync<Product, ProductView>(x => x.OrganizationId == organizationId && x.MergedIntoId == null &&
-            (!storeId.HasValue || x.SubmittedAtLocationId == storeId) && (!sellableOnly || !x.HasVariants) && (parentId == null || x.ParentProductId == parentId) && (all || (synced ? x.SyncedOn != null : x.SyncedOn == null)) &&
+            (!storeId.HasValue || x.SubmittedAtLocationId == storeId) && (!sellableOnly || !x.HasVariants) && (parentId == null || x.ParentProductId == parentId) && (ids == null || ids.Contains(x.Id)) && (all || (synced ? x.SyncedOn != null : x.SyncedOn == null)) &&
             (page.SearchString == null || x.Name.Contains(page.SearchString) || x.Sku.Contains(page.SearchString) || x.Barcode == page.SearchString),
             x => new ProductView(x.Id, x.OrganizationId, x.SubmittedAtLocationId, x.Name, x.Sku, x.Barcode, x.Category.Name, x.Description, x.SyncedOn == null ? "pending" : "synced", x.CreatedOn, x.PendingReview ? "pending" : x.ReviewedOn != null && x.ReviewedBy != null ? (x.IsActive ? "approved" : "rejected") : "not-required", x.PriceCents, x.Currency, x.Revision, x.IsActive, null, null, x.ParentProductId, x.HasVariants, x.VariantAttributesJson, !x.NotRefundable, !x.NotExchangeable), x => x.Name, page, ct);
         // The register shows what its own store has to sell.

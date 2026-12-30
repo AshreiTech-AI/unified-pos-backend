@@ -60,11 +60,20 @@ public sealed partial class AlphaRepository(POSContext context, LocalStoreImageS
         return new(items, count, page.CurrentPage, page.PageSize);
     }
     public Task<CheckoutDraft?> FindDraftAsync(Guid id, CancellationToken ct) => context.Set<CheckoutDraft>().Include(x => x.Lines).Include(x => x.Tenders).Include(x => x.Discounts).AsSplitQuery().SingleOrDefaultAsync(x => x.Id == id, ct);
-    public Task<DataListResponse<DraftView>> DraftsAsync(Expression<Func<CheckoutDraft, bool>> filter, Pagination page, CancellationToken ct) => RepositoryQuery.PageAsync(context.Set<CheckoutDraft>(), filter,
+    public Task<DataListResponse<DraftView>> DraftsAsync(Expression<Func<CheckoutDraft, bool>> filter, Pagination page, CancellationToken ct, string? sort = null) => RepositoryQuery.PageAsync(context.Set<CheckoutDraft>(), filter,
         x => new DraftView(x.Id, x.OrganizationId, x.StoreId, x.RegisterId, x.CashierId, x.CashierName, x.RegisterName, x.Currency, x.CompletedOn == null ? "draft" : "completed", x.PaymentStatus, x.Lines.Any(l => l.PriceSource == UnifiedPOS.Application.Services.AlphaService.OverridePriceSource) ? UnifiedPOS.Application.Services.AlphaService.OverrideCalculationBasis : UnifiedPOS.Application.Services.AlphaService.CatalogCalculationBasis, x.Revision, x.TotalCents, x.PlannedCashCents, x.PlannedCardCents, x.CreatedOn, x.ModifiedOn, x.CompletedOn,
             x.Lines.Select(l => new DraftLineView(l.ProductId, l.Name, l.Sku, l.Quantity, l.UnitPriceCents, l.PriceSource, l.ServerPriceCents, l.PriceOverrideReason)).ToArray(), x.SubtotalCents, x.TaxAmountCents, x.TaxEnabled, x.TaxRateBasisPoints, x.TaxMode, x.AppliedTaxConfigurationRevision,
             x.ChangeDueCents, x.Tenders.OrderBy(t => t.Sequence).Select(t => new TenderView(t.Method, t.AmountCents, t.CashReceivedCents, t.ChangeCents)).ToArray(), x.ShiftId, x.ReceiptNumber, x.CustomerId, x.CustomerName, x.DiscountCents,
-            x.Discounts.OrderBy(d => d.Source).Select(d => new AppliedDiscountView(d.DiscountId, d.DiscountRevision, d.Name, d.Source, d.AmountCents, d.Reason)).ToArray()), page, ct);
+            x.Discounts.OrderBy(d => d.Source).Select(d => new AppliedDiscountView(d.DiscountId, d.DiscountRevision, d.Name, d.Source, d.AmountCents, d.Reason)).ToArray()), page, ct, order: HistoryOrder(sort));
+
+    // Amounts sort within each currency, so different currencies are never compared.
+    private static Func<IQueryable<CheckoutDraft>, IOrderedQueryable<CheckoutDraft>>? HistoryOrder(string? sort) => sort switch
+    {
+        "oldest" => x => x.OrderBy(d => d.CreatedOn),
+        "amount-desc" => x => x.OrderBy(d => d.Currency).ThenByDescending(d => d.TotalCents),
+        "amount-asc" => x => x.OrderBy(d => d.Currency).ThenBy(d => d.TotalCents),
+        _ => null
+    };
     public Task<List<ActivityView>> ActivityAsync(Expression<Func<CheckoutDraft, bool>> filter, CancellationToken ct) => context.Set<CheckoutDraft>().AsNoTracking().Where(filter)
         .GroupBy(x => new { x.Currency, Completed = x.CompletedOn != null })
         .Select(g => new ActivityView(g.Key.Currency, g.Key.Completed, g.Count(), g.Sum(x => x.Lines.Sum(l => (long)l.Quantity)), g.Sum(x => x.TotalCents))).ToListAsync(ct);

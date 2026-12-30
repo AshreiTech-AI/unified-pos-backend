@@ -225,7 +225,7 @@ public sealed class LoyaltyRegisterService(
     }
 
     /// <summary>A store's sales on one local date (<c>program.timezone</c>; today if omitted), newest first.</summary>
-    public async Task<IReadOnlyList<SaleSummary>> ListForStoreAsync(Guid? storeId, DateOnly? localDate, CancellationToken ct)
+    public async Task<IReadOnlyList<SaleSummary>> ListForStoreAsync(Guid? storeId, DateOnly? localDate, CancellationToken ct, int skip = 0, int take = int.MaxValue)
     {
         var store = await StoreAccessAsync(storeId ?? await OwnStoreIdAsync(ct), ct);
         var settings = await settingsService.GetAsync(OrgId, ct);
@@ -233,7 +233,7 @@ public sealed class LoyaltyRegisterService(
         var start = ExpiryCalculator.StartOfLocalDay(date, settings.TimeZone);
         var end = ExpiryCalculator.StartOfLocalDay(date.AddDays(1), settings.TimeZone);
 
-        var sales = await uow.LoyaltySalesRepository.ListSalesAsync(store.Id, start, end, ct);
+        var sales = await uow.LoyaltySalesRepository.ListSalesAsync(store.Id, start, end, ct, skip, take);
         var customerIds = sales.Where(t => t.CustomerId != null).Select(t => t.CustomerId!.Value).Distinct().ToList();
         var names = (await uow.LoyaltyMemberRepository.ListMembersAsync(customerIds, ct))
             .ToDictionary(m => m.CustomerId, m => m.FirstName ?? MemberFallbackName);

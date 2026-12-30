@@ -25,9 +25,9 @@ public sealed partial class AlphaService
             (from == null || (completed ? x.CompletedOn >= from : x.CreatedOn >= from)) &&
             (to == null || (completed ? x.CompletedOn < to : x.CreatedOn < to)) &&
             (search == null || search == "" || x.CashierName.Contains(search) || x.RegisterName.Contains(search) || (x.CustomerName != null && x.CustomerName.Contains(search)));
-        return ResponseMessage.Ok(await Repository.DraftsAsync(filter, page, ct));
+        return ResponseMessage.Ok(await Repository.DraftsAsync(filter, page, ct, query.Sort));
     }
-    public async Task<ResponseMessage> DraftsAsync(Guid organizationId, Guid? storeId, bool completed, Pagination page, CancellationToken ct)
+    public async Task<ResponseMessage> DraftsAsync(Guid organizationId, Guid? storeId, bool completed, Pagination page, CancellationToken ct, string? sort = null)
     {
         var scope = await ActivityScopeAsync(organizationId, storeId, ct);
         // Compose expression trees so all scope and status filtering executes in SQL.
@@ -37,7 +37,7 @@ public sealed partial class AlphaService
             System.Linq.Expressions.Expression.Constant(null, typeof(DateTime?)));
         var filter = System.Linq.Expressions.Expression.Lambda<Func<CheckoutDraft, bool>>(
             System.Linq.Expressions.Expression.AndAlso(scope.Body, completed ? status : System.Linq.Expressions.Expression.Not(status)), parameter);
-        return ResponseMessage.Ok(await Repository.DraftsAsync(filter, page, ct));
+        return ResponseMessage.Ok(await Repository.DraftsAsync(filter, page, ct, sort));
     }
 
     public async Task<ResponseMessage> ActivityAsync(Guid organizationId, Guid? storeId, CancellationToken ct) =>

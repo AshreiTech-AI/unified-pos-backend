@@ -92,8 +92,8 @@ namespace UnifiedPOS.Infrastructure.Repositories
 
         public void AddWinner(RaffleWinner winner) => context.Set<RaffleWinner>().Add(winner);
 
-        public Task<List<Raffle>> ListRafflesAsync(Guid organizationId, CancellationToken ct = default) =>
-            context.Set<Raffle>().AsNoTracking().Where(r => r.OrganizationId == organizationId).OrderByDescending(r => r.PeriodStart).ToListAsync(ct);
+        public Task<List<Raffle>> ListRafflesAsync(Guid organizationId, CancellationToken ct = default, int skip = 0, int take = int.MaxValue) =>
+            context.Set<Raffle>().AsNoTracking().Where(r => r.OrganizationId == organizationId).OrderByDescending(r => r.PeriodStart).ThenBy(r => r.Id).Skip(skip).Take(take).ToListAsync(ct);
 
         public Task<List<RafflePoolRow>> ListPoolsAsync(Guid organizationId, CancellationToken ct = default) =>
             context.Set<RaffleContribution>().AsNoTracking()
@@ -121,7 +121,7 @@ namespace UnifiedPOS.Infrastructure.Repositories
                 .ToListAsync(ct);
         }
 
-        public Task<List<Promotion>> ListPromotionsAsync(Guid organizationId, DateTimeOffset? activeAt, Guid? storeId, CancellationToken ct = default)
+        public Task<List<Promotion>> ListPromotionsAsync(Guid organizationId, DateTimeOffset? activeAt, Guid? storeId, CancellationToken ct = default, int skip = 0, int take = int.MaxValue)
         {
             var promotions = context.Set<Promotion>().AsNoTracking().Include(p => p.Stores).Where(p => p.OrganizationId == organizationId);
             if (activeAt is { } now)
@@ -135,6 +135,8 @@ namespace UnifiedPOS.Infrastructure.Repositories
             return (activeAt is null
                     ? promotions.OrderByDescending(p => p.StartsAt)
                     : promotions.OrderByDescending(p => p.Priority).ThenByDescending(p => p.StartsAt))
+                .ThenBy(p => p.Id)
+                .Skip(skip).Take(take)
                 .ToListAsync(ct);
         }
 

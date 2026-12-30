@@ -16,13 +16,13 @@ public sealed class LoyaltyAdminOperationsController(
 {
     /// <summary>Raffle periods, newest first, with pool and winners.</summary>
     [HttpGet("raffles")]
-    public async Task<IReadOnlyList<RaffleResponse>> ListRaffles(CancellationToken ct) =>
-        (await raffles.ListAsync(ct)).Select(r => r.ToResponse()).ToList();
+    public async Task<IReadOnlyList<RaffleResponse>> ListRaffles(CancellationToken ct, [FromQuery] int skip = 0, [FromQuery] int take = 0) =>
+        (await raffles.ListAsync(ct, Paging.Skip(skip), Paging.Take(take))).Select(r => r.ToResponse()).ToList();
 
     /// <summary>The period's participants with their expired points and entries, most entries first.</summary>
     [HttpGet("raffles/{id:guid}/entries")]
-    public async Task<IReadOnlyList<RaffleEntryResponse>> ListRaffleEntries(Guid id, CancellationToken ct) =>
-        (await raffles.EntriesAsync(id, ct)).Select(e => e.ToResponse()).ToList();
+    public async Task<IReadOnlyList<RaffleEntryResponse>> ListRaffleEntries(Guid id, CancellationToken ct, [FromQuery] int skip = 0, [FromQuery] int take = 0) =>
+        (await raffles.EntriesAsync(id, ct, Paging.Skip(skip), Paging.Take(take))).Select(e => e.ToResponse()).ToList();
 
     /// <summary>Draws an ended period (BR-F04 to BR-F07): RAFFLE_NOT_READY while open, RAFFLE_ALREADY_DRAWN after.</summary>
     [HttpPost("raffles/{id:guid}/draw"), Authorize(Roles = LoyaltyAdminController.AdminRoles)]
@@ -31,8 +31,8 @@ public sealed class LoyaltyAdminOperationsController(
 
     /// <summary>All promotions, newest first, including inactive and past ones.</summary>
     [HttpGet("promotions")]
-    public async Task<IReadOnlyList<PromotionResponse>> ListPromotions(CancellationToken ct) =>
-        (await promotions.ListAsync(ct)).Select(p => p.ToResponse()).ToList();
+    public async Task<IReadOnlyList<PromotionResponse>> ListPromotions(CancellationToken ct, [FromQuery] int skip = 0, [FromQuery] int take = 0) =>
+        (await promotions.ListAsync(ct, Paging.Skip(skip), Paging.Take(take))).Select(p => p.ToResponse()).ToList();
 
     [HttpGet("promotions/{id:guid}")]
     public async Task<PromotionResponse> GetPromotion(Guid id, CancellationToken ct) =>

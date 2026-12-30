@@ -48,7 +48,7 @@ public interface IAlphaService
     Task<ResponseMessage> InspectLegacyAsync(Guid organizationId, string kind, Guid? id, Pagination page, CancellationToken ct);
     Task<ResponseMessage> ContextAsync(CancellationToken ct);
     Task<ResponseMessage> SelectStoreAsync(SelectStoreInput model, string key, CancellationToken ct);
-    Task<ResponseMessage> ProductsAsync(Guid organizationId, Guid? storeId, string status, Pagination page, CancellationToken ct, bool sellableOnly = false, Guid? parentId = null);
+    Task<ResponseMessage> ProductsAsync(Guid organizationId, Guid? storeId, string status, Pagination page, CancellationToken ct, bool sellableOnly = false, Guid? parentId = null, Guid[]? productIds = null);
     Task<ResponseMessage> DeleteAllProductsAsync(Guid organizationId, string key, CancellationToken ct);
     Task<ResponseMessage> DeleteAllCategoriesAsync(Guid organizationId, string key, CancellationToken ct);
     Task<ResponseMessage> ProductAsync(Guid id, CancellationToken ct);
@@ -64,11 +64,11 @@ public interface IAlphaService
     Task<ResponseMessage> SaveStoreAsync(Guid organizationId, Guid? id, LocationRequest model, string key, CancellationToken ct);
     Task<ResponseMessage> RegistersAsync(Guid organizationId, Guid storeId, Pagination page, CancellationToken ct);
     Task<ResponseMessage> SaveRegisterAsync(Guid storeId, Guid? id, RegisterRequest model, string key, CancellationToken ct);
-    Task<ResponseMessage> AccountsAsync(Guid organizationId, Guid? storeId, Pagination page, CancellationToken ct);
+    Task<ResponseMessage> AccountsAsync(Guid organizationId, Guid? storeId, Pagination page, CancellationToken ct, UnifiedPOS.Domain.Enums.UserRole[]? roles = null);
     Task<ResponseMessage> CreateAccountAsync(Guid organizationId, AccountInput model, string key, CancellationToken ct);
     Task<ResponseMessage> AssignAccountAsync(Guid id, AssignmentInput model, string key, CancellationToken ct);
     Task<ResponseMessage> DeleteRecordAsync(string kind, Guid id, string key, CancellationToken ct);
-    Task<ResponseMessage> DraftsAsync(Guid organizationId, Guid? storeId, bool completed, Pagination page, CancellationToken ct);
+    Task<ResponseMessage> DraftsAsync(Guid organizationId, Guid? storeId, bool completed, Pagination page, CancellationToken ct, string? sort = null);
     Task<ResponseMessage> ActivityAsync(Guid organizationId, Guid? storeId, CancellationToken ct);
     Task<ResponseMessage> InspectDraftAsync(Guid id, CancellationToken ct);
     Task<ResponseMessage> QuoteDraftAsync(Guid id, QuoteInput model, string key, CancellationToken ct);

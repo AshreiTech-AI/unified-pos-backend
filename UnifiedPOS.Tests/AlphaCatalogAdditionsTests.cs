@@ -107,6 +107,22 @@ public partial class AlphaWorkflowTests
     }
 
     [Fact]
+    public async Task ARegisterCanAskForJustTheProductsInItsCart()
+    {
+        using var f = await Fixture.Create(stocked: false);
+        var admin = await f.AddActor(UserRole.Admin);
+        var service = f.For(admin.User, admin.Session);
+        var organizationId = f.Actor.OrganizationId;
+
+        var asked = Data<DataListResponse<ProductView>>(await service.ProductsAsync(organizationId, null, "all", new(), default, productIds: [f.Product.Id]));
+        var none = Data<DataListResponse<ProductView>>(await service.ProductsAsync(organizationId, null, "all", new(), default, productIds: [Guid.NewGuid()]));
+
+        Assert.Equal(f.Product.Id, Assert.Single(asked.Items).Id);
+        Assert.Empty(none.Items);
+        await AssertStatus(400, () => service.ProductsAsync(organizationId, null, "all", new(), default, productIds: Enumerable.Range(0, 101).Select(_ => Guid.NewGuid()).ToArray()));
+    }
+
+    [Fact]
     public async Task WarehouseReceiptsDivideStockAndTransfersNeverGoNegative()
     {
         using var f = await Fixture.Create(stocked: false);

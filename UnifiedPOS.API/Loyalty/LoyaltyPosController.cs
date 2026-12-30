@@ -62,6 +62,6 @@ public sealed class LoyaltyPosController(ILoyaltyRegisterService register) : Con
     /// <summary>A store's sales on a local date (default today), newest first. store_id defaults to the caller's store.</summary>
     [HttpGet("transactions")]
     public async Task<IReadOnlyList<TransactionResponse>> List(
-        [FromQuery(Name = "store_id")] Guid? storeId, [FromQuery] DateOnly? date, CancellationToken ct) =>
-        (await register.ListForStoreAsync(storeId, date, ct)).Select(s => s.Transaction.ToResponse(s.CustomerName)).ToList();
+        [FromQuery(Name = "store_id")] Guid? storeId, [FromQuery] DateOnly? date, CancellationToken ct, [FromQuery] int skip = 0, [FromQuery] int take = 0) =>
+        (await register.ListForStoreAsync(storeId, date, ct, Paging.Skip(skip), Paging.Take(take))).Select(s => s.Transaction.ToResponse(s.CustomerName)).ToList();
 }
