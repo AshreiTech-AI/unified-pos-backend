@@ -184,6 +184,10 @@ public static class InsightsDTO
     public record ManualDiscountOption(Guid Id, string Name, long Revision, string Type, int? BasisPoints, long? AmountMinor, string Currency);
 
     // Raw aggregates projected by the repository before labels are attached.
+    public record CashierDashboardView(string Period, string Currency, string TimeZoneId, DateTime From, DateTime To,
+        Comparison NetSalesCents, Comparison Sales, Comparison AverageBasketCents, Comparison Items,
+        long CashCents, long CardCents, long RefundCents, int Refunds, int PendingRequests,
+        SeriesPoint[] Series, TopProductRow[] TopProducts);
     public record ReportScope(Guid OrganizationId, Guid? StoreId, Guid? RegisterId, Guid? CashierId, DateTime From, DateTime To,
         bool IncludeIdentifiers = false);
     // Sales grouping keys: "slot" (UTC quarter-hour start), store, register, cashier, category or total.

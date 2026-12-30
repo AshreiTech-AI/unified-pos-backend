@@ -74,7 +74,7 @@ public sealed partial class AlphaService
         var applied = new List<AppliedDiscount>();
         var configured = await ConfiguredDiscountAsync(model, store, lines, coupon, ct);
         if (configured != null) applied.Add(configured);
-        if (model.ManualDiscount != null) applied.Add(CashierDiscount(model, gross - (configured?.AmountCents ?? 0)));
+        if (model.ManualDiscount != null) throw PosException.Invalid("Manual discounts are not available. Discounts apply automatically.");
         var points = 0;
         if (model.RedeemPoints > 0)
         {
@@ -86,7 +86,7 @@ public sealed partial class AlphaService
         return applied.Count == 0 ? DiscountOutcome.None : new([.. applied], points);
     }
 
-    // Explicit selections (coupon or a manual-method discount) take precedence; otherwise the best automatic discount applies.
+    // A coupon takes precedence; otherwise the best discount applies by itself, including ones saved as manual.
     private async Task<AppliedDiscount?> ConfiguredDiscountAsync(QuoteInput model, Location store, PricedLine[] lines, string? coupon, CancellationToken ct)
     {
         // Only discounts assigned to this organization, active for it, configured and in its currency are candidates.
@@ -101,7 +101,7 @@ public sealed partial class AlphaService
             if (match.Row == null) throw PosException.Invalid(coupon != null ? "Coupon is not recognised or not active." : "Selected discount is not active for manual application.");
             candidates = [match];
         }
-        else candidates = candidates.Where(c => c.Value.Application.Method == "automatic").ToArray();
+        else candidates = candidates.Where(c => c.Value.Application.Method is "automatic" or "manual").ToArray();
         if (candidates.Length == 0) return null;
 
         var exclusions = ReadPolicyProducts(await FindDiscountPolicyAsync(OrgId, ct)).ToHashSet();
@@ -116,21 +116,6 @@ public sealed partial class AlphaService
         if (best.Row == null)
             return explicitSource == null ? null : throw PosException.Invalid("The discount does not apply to this cart, store, currency or time.");
         return new(best.Row.Id, best.Row.Revision, best.Row.Name, explicitSource ?? AutomaticDiscountSource, best.Saving, null, null);
-    }
-
-    private AppliedDiscount CashierDiscount(QuoteInput model, long remaining)
-    {
-        if (request.Role != UserRole.Cashier) throw PosException.Forbidden();
-        var manual = model.ManualDiscount!;
-        var reason = manual.Reason?.Trim() ?? "";
-        if (manual.AmountCents.HasValue == manual.BasisPoints.HasValue) throw PosException.Invalid("Give exactly one of amountCents or basisPoints for a manual discount.");
-        if (reason.Length is < 3 or > 200) throw PosException.Invalid("A manual discount needs a 3–200 character reason.");
-        if (manual.BasisPoints is < 1 or > 10_000) throw PosException.Invalid("Manual discount basis points must be 1–10000.");
-        var amount = manual.AmountCents ?? DiscountEngine.Share(remaining, manual.BasisPoints!.Value);
-        if (amount < 1 || amount > remaining) throw PosException.Invalid("Manual discount must be positive and cannot exceed the remaining sale amount.");
-
-        // Cashiers have no discount limit: no manager approval is asked for, and any approvalId is ignored.
-        return new(null, null, CashierDiscountName, CashierDiscountSource, amount, reason, null);
     }
 
     private void ReplaceDraftDiscounts(CheckoutDraft draft, DiscountOutcome outcome)

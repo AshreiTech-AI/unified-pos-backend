@@ -225,7 +225,7 @@ internal static class AdminMappings
 
     public static AdminCustomerResponse ToResponse(this AdminCustomerRow r) => new(
         r.Member.CustomerId, r.Member.MemberCode, r.Member.FirstName, r.Member.LastName,
-        Pii.MaskPhone(r.Member.PhoneE164), Pii.MaskEmail(r.Member.Email), r.Member.Status, r.Balance, r.Member.CreatedAt);
+        Pii.MaskPhone(r.Member.PhoneE164), Pii.MaskEmail(r.Member.ContactEmail), r.Member.Status, r.Balance, r.Member.CreatedAt);
 
     public static AdminCustomerDetailResponse ToResponse(this AdminCustomerDetail d) => new(
         d.Member.ToResponse(),

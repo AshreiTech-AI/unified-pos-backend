@@ -84,19 +84,11 @@ public partial class AlphaWorkflowTests
     }
 
     [Fact]
-    public async Task CashierGivesAnyManualDiscountWithoutApproval()
+    public async Task CashierCannotGiveAManualDiscount()
     {
         using var f = await Fixture.Create();
-        var input = f.Input(); input.ManualDiscount = new() { AmountCents = 50, BasisPoints = 100, Reason = "Damaged box" };
+        var input = f.Input(); input.ManualDiscount = new() { AmountCents = 50, Reason = "Damaged box" };
         await AssertStatus(400, () => f.Service.QuoteDraftAsync(Guid.NewGuid(), input, Key(), default));
-        input.ManualDiscount = new() { AmountCents = 251, Reason = "Damaged box" };
-        await AssertStatus(400, () => f.Service.QuoteDraftAsync(Guid.NewGuid(), input, Key(), default));
-
-        input.ManualDiscount = new() { AmountCents = 250, Reason = "Damaged box" };
-        var (id, quote) = await QuotedSaveAsync(f, input);
-        Assert.Equal((250L, 0L), (quote.DiscountCents, quote.TotalCents));
-        var draft = await f.Context.Set<CheckoutDraft>().Include(x => x.Discounts).SingleAsync(x => x.Id == id);
-        Assert.Equal(("Damaged box", AlphaService.CashierDiscountSource), (Assert.Single(draft.Discounts).Reason, draft.Discounts.Single().Source));
     }
 
     [Fact]

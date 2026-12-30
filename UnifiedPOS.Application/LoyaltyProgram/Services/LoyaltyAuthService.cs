@@ -22,7 +22,6 @@ public sealed class LoyaltyAuthService(IUnitOfWork uow, IOtpProvider otp, TimePr
 {
     public const int MaxNameLength = 100;
     public const int MaxEmailLength = 254;
-    private const int MemberCodeAttempts = 5;
     private const int PhoneMatchCandidates = 10;
     private static readonly JsonSerializerOptions PayloadJson = new(JsonSerializerDefaults.Web)
     {
@@ -53,7 +52,19 @@ public sealed class LoyaltyAuthService(IUnitOfWork uow, IOtpProvider otp, TimePr
             await EnsureAvailableAsync(organizationId, phoneE164, pending.Email, ct);
 
             var now = clock.GetUtcNow();
-            var memberCode = await NewMemberCodeAsync(organizationId, ct);
+            var added = await uow.LoyaltyMemberRepository.FindMemberAsync(
+                m => m.OrganizationId == organizationId && m.PhoneE164 == phoneE164, ct);
+            if (added is not null)
+            {
+                // Added at the register without an email: signing up completes that account and keeps its points.
+                added.Email = pending.Email;
+                added.FirstName = pending.FirstName ?? added.FirstName;
+                added.LastName = pending.LastName ?? added.LastName;
+                added.PhoneVerifiedAt = now;
+                challenge.ConsumedAt = now;
+                return added;
+            }
+            var memberCode = await MemberCodes.NewAsync(uow, organizationId, ct);
             var customer = await ClaimOrCreateCustomerAsync(organizationId, phoneE164, pending, memberCode, ct);
             var created = new LoyaltyMember
             {
@@ -175,7 +186,9 @@ public sealed class LoyaltyAuthService(IUnitOfWork uow, IOtpProvider otp, TimePr
 
     private async Task EnsureAvailableAsync(Guid organizationId, string phoneE164, string email, CancellationToken ct)
     {
-        if (await uow.LoyaltyMemberRepository.AnyMembersAsync(m => m.OrganizationId == organizationId && m.PhoneE164 == phoneE164, ct))
+        var sameNumber = await uow.LoyaltyMemberRepository.FindMemberAsync(
+            m => m.OrganizationId == organizationId && m.PhoneE164 == phoneE164, ct, tracked: false);
+        if (sameNumber is { HasEmail: true })
         {
             throw new DomainError(ErrorCodes.PhoneTaken, "This phone number already has an account. Sign in instead.");
         }
@@ -228,19 +241,6 @@ public sealed class LoyaltyAuthService(IUnitOfWork uow, IOtpProvider otp, TimePr
         };
         uow.CustomerRepository.AddCustomer(created);
         return created;
-    }
-
-    private async Task<string> NewMemberCodeAsync(Guid organizationId, CancellationToken ct)
-    {
-        for (var i = 0; i < MemberCodeAttempts; i++)
-        {
-            var code = MemberCode.Generate();
-            if (!await uow.LoyaltyMemberRepository.AnyMembersAsync(m => m.OrganizationId == organizationId && m.MemberCode == code, ct))
-            {
-                return code;
-            }
-        }
-        throw new InvalidOperationException("Could not find an unused member code.");
     }
 
     private static string RequirePhone(string phone) =>

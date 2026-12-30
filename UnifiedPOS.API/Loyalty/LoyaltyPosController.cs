@@ -29,6 +29,11 @@ public sealed class LoyaltyPosController(ILoyaltyRegisterService register) : Con
         return (await register.LookupAsync(memberCode, phone, ct)).ToResponse();
     }
 
+    /// <summary>Makes a register customer a loyalty member. Safe to repeat.</summary>
+    [HttpPost("customers/enroll")]
+    public async Task<CustomerLookupResponse> Enroll(EnrollRequest request, CancellationToken ct) =>
+        (await register.EnrollAsync(request.CustomerId, ct)).ToResponse();
+
     /// <summary>Totals, capped redemption (BR-X04) and points to earn. Changes nothing.</summary>
     [HttpPost("transactions/quote")]
     public async Task<QuoteResponse> Quote(QuoteRequest request, CancellationToken ct) =>

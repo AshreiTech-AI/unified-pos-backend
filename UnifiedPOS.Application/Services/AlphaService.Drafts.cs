@@ -155,9 +155,10 @@ public sealed partial class AlphaService
     }
 
     // Resolved server prices are part of the fingerprint, so a catalog or store price change invalidates outstanding quotes.
+    // Covers only what is priced, so one quote stays good across autosaves; revisions are checked on save.
     private static string QuoteFingerprint(Guid id, QuoteInput model, Location store, PricedLine[] lines, DiscountOutcome discounts) => OperationHash.Of(new
     {
-        DraftId = id, model.RegisterId, model.Currency, model.ExpectedRevision, model.CustomerId,
+        DraftId = id, model.RegisterId, model.Currency, model.CustomerId,
         Discounts = discounts.Applied.OrderBy(x => x.Source).ToArray(), StoreId = store.Id, store.OrganizationId,
         store.TaxEnabled, store.TaxRateBasisPoints, store.TaxMode, store.TaxConfigurationRevision,
         Lines = lines.OrderBy(x => x.Product.Id).Select(x => new { ProductId = x.Product.Id, x.Quantity, x.UnitPriceCents, x.ServerPriceCents, x.PriceSource, x.PriceOverrideReason }).ToArray()

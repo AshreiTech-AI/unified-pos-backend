@@ -60,6 +60,47 @@ public sealed class LoyaltyRegisterService(
         return new MemberLookup(member, member.FirstName ?? MemberFallbackName, balance);
     }
 
+    /// <summary>
+    /// Makes a customer of this organization a member, so their purchases earn points. Repeating it, or a number that
+    /// already has an account, returns the existing member.
+    /// </summary>
+    public async Task<MemberLookup> EnrollAsync(Guid customerId, CancellationToken ct)
+    {
+        var member = await uow.ExecuteAsync(async () =>
+        {
+            var customer = await uow.CustomerRepository.FindCustomerAsync(
+                    x => x.Id == customerId && x.OrganizationId == OrgId && x.DeletedOn == null, ct, tracked: false)
+                ?? throw new DomainError(ErrorCodes.CustomerNotFound, "Customer not found.");
+            var phoneE164 = Phones.ToE164(customer.Phone)
+                ?? throw new DomainError(ErrorCodes.ValidationError, "Enter a valid phone number.");
+            var existing = await uow.LoyaltyMemberRepository.FindMemberAsync(m => m.CustomerId == customerId, ct, tracked: false)
+                ?? await uow.LoyaltyMemberRepository.FindMemberAsync(m => m.OrganizationId == OrgId && m.PhoneE164 == phoneE164, ct, tracked: false);
+            if (existing is not null)
+            {
+                return existing;
+            }
+
+            var name = customer.Name.Trim().Split(' ', 2, StringSplitOptions.RemoveEmptyEntries);
+            var created = new LoyaltyMember
+            {
+                CustomerId = customer.Id,
+                OrganizationId = OrgId,
+                MemberCode = await MemberCodes.NewAsync(uow, OrgId, ct),
+                PhoneE164 = phoneE164,
+                Email = LoyaltyMember.PlaceholderEmail(customer.Id),
+                FirstName = name.Length > 0 ? name[0] : null,
+                LastName = name.Length > 1 ? name[1] : null,
+                Status = CustomerStatus.Active,
+                CreatedAt = clock.GetUtcNow(),
+            };
+            uow.LoyaltyMemberRepository.AddMember(created);
+            logger.LogInformation("Customer {CustomerId} enrolled at the register", customer.Id);
+            return created;
+        }, ct);
+        var balance = await ledger.GetSpendablePointsAsync(member.CustomerId, ct);
+        return new MemberLookup(member, member.FirstName ?? MemberFallbackName, balance);
+    }
+
     /// <summary>Totals, capped redemption and points to earn. Writes nothing.</summary>
     public async Task<SaleQuote> QuoteAsync(SaleInput input, CancellationToken ct)
     {

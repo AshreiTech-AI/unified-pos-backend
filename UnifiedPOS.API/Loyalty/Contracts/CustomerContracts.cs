@@ -195,7 +195,7 @@ public sealed record NotificationPageResponse(
 internal static class CustomerMappings
 {
     public static CustomerProfileResponse ToResponse(this LoyaltyMember m) => new(
-        m.CustomerId, m.MemberCode, m.Email, m.PhoneE164, m.FirstName, m.LastName, m.PushOptIn, m.LocationOptIn, m.Status, m.CreatedAt);
+        m.CustomerId, m.MemberCode, m.ContactEmail, m.PhoneE164, m.FirstName, m.LastName, m.PushOptIn, m.LocationOptIn, m.Status, m.CreatedAt);
 
     public static OtpStartResponse ToResponse(this OtpStarted o) => new(o.PhoneE164, o.ExpiresAt, o.ResendAt, o.Code);
 

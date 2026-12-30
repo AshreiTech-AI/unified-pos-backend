@@ -8,6 +8,12 @@ namespace UnifiedPOS.API.Controllers;
 
 public sealed partial class AlphaController
 {
+    [Authorize(Roles = "Cashier")]
+    [EndpointDescription("The signed-in cashier's own sales for today|week|month in their store's zone and the organization currency: net sales, sales, average basket and items against the previous period, cash and card, refunds, waiting refund requests, a series and the top 5 products.")]
+    [ProducesResponseType(typeof(Envelope<CashierDashboardView>), 200)]
+    [HttpGet("cashier/dashboard")]
+    public Task<ResponseMessage> CashierDashboard([FromQuery] string period = "today", CancellationToken ct = default) => service.CashierDashboardAsync(period, ct);
+
     [Authorize(Roles = "PlatformAdmin")]
     [EndpointDescription("Platform activity across all organizations, or one organization/store. UTC today|week|month|year; all amounts are minor units and grouped by currency. Categories carry previousAmountCents and changeBasisPoints (null when the previous amount is 0). Finance and loyalty metrics are null.")]
     [ProducesResponseType(typeof(Envelope<ActivityDashboardView>), 200)]

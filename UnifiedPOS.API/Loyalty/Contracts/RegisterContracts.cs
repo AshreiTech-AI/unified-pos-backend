@@ -102,6 +102,8 @@ internal static class SaleChecks
 
 /// <param name="CustomerId">The identified member; null for a non-member sale (no points, BR-I03).</param>
 /// <param name="RedeemPoints">Points the customer asks to use; capped to the amount payable (BR-X04).</param>
+public sealed record EnrollRequest(Guid CustomerId);
+
 public sealed record QuoteRequest(
     Guid StoreId,
     Guid? CustomerId,

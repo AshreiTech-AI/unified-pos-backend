@@ -6,6 +6,7 @@ namespace UnifiedPOS.Application.Interfaces.ServiceInterface
     public interface ILoyaltyRegisterService
     {
         Task<MemberLookup> LookupAsync(string? memberCode, string? phone, CancellationToken ct);
+        Task<MemberLookup> EnrollAsync(Guid customerId, CancellationToken ct);
         Task<SaleQuote> QuoteAsync(SaleInput input, CancellationToken ct);
         Task<SaleResult> CommitAsync(CommitSaleInput input, CancellationToken ct);
 

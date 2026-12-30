@@ -305,4 +305,39 @@ public class LoyaltyRegisterServiceTests
         own.Should().ContainSingle();
         (await ownerWithoutStore.Should().ThrowAsync<DomainError>()).Which.Code.Should().Be(ErrorCodes.ValidationError);
     }
+
+    [Fact]
+    public async Task A_register_customer_is_enrolled_once_and_found_by_their_phone()
+    {
+        var s = await SetupAsync();
+        using var _ = s.H;
+        var customer = new Customer { OrganizationId = s.Store.OrganizationId, Name = "Sara Ali", Phone = "03150203234" };
+        s.H.Context.Add(customer);
+        await s.H.Context.SaveChangesAsync();
+
+        var first = await s.AsOwner.EnrollAsync(customer.Id, default);
+        var again = await s.AsOwner.EnrollAsync(customer.Id, default);
+        var found = await s.AsOwner.LookupAsync(null, "0315 0203234", default);
+
+        again.Member.CustomerId.Should().Be(first.Member.CustomerId);
+        found.Member.CustomerId.Should().Be(customer.Id);
+        found.Member.PhoneE164.Should().Be("+923150203234");
+        found.DisplayName.Should().Be("Sara");
+        found.Member.ContactEmail.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_customer_of_another_organization_cannot_be_enrolled()
+    {
+        var s = await SetupAsync();
+        using var _ = s.H;
+        var other = await s.H.AddOrganizationAsync();
+        var stranger = new Customer { OrganizationId = other.Id, Name = "Stranger", Phone = "+13465550177" };
+        s.H.Context.Add(stranger);
+        await s.H.Context.SaveChangesAsync();
+
+        var enroll = () => s.AsOwner.EnrollAsync(stranger.Id, default);
+
+        (await enroll.Should().ThrowAsync<DomainError>()).Which.Code.Should().Be(ErrorCodes.CustomerNotFound);
+    }
 }

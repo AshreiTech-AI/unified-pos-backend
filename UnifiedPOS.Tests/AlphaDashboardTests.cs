@@ -163,6 +163,26 @@ public partial class AlphaWorkflowTests
         var discounts = Assert.IsType<DiscountReportView>((await manager.DiscountReportAsync(f.Actor.OrganizationId, LastDay(), default)).data);
         Assert.Empty(discounts.Rows);
     }
+
+    [Fact]
+    public async Task CashierDashboardCoversOnlyTheirOwnSales()
+    {
+        using var f = await Fixture.Create();
+        await CompleteCashSaleAsync(f);
+
+        var view = Assert.IsType<CashierDashboardView>((await f.Service.CashierDashboardAsync("month", default)).data);
+        Assert.Equal((250L, 1L, 250L, 250L, 0L), (view.NetSalesCents.Current, view.Sales.Current, view.AverageBasketCents.Current, view.CashCents, view.CardCents));
+        Assert.Equal(250L, view.Series.Sum(x => x.CurrentCents));
+        Assert.Single(view.TopProducts);
+
+        var other = await f.AddActor(UserRole.Cashier);
+        var theirs = Assert.IsType<CashierDashboardView>((await f.For(other.User, other.Session).CashierDashboardAsync("today", default)).data);
+        Assert.Equal((0L, 0L, 24), (theirs.NetSalesCents.Current, theirs.Sales.Current, theirs.Series.Length));
+
+        await AssertStatus(400, () => f.Service.CashierDashboardAsync("year", default));
+        var owner = await f.AddActor(UserRole.Owner);
+        await AssertStatus(403, () => f.For(owner.User, owner.Session).CashierDashboardAsync("today", default));
+    }
 }
 
 internal static class TestValueExtensions

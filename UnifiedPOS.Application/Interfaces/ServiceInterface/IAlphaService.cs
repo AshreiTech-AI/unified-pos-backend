@@ -136,6 +136,7 @@ public interface IAlphaService
     Task<ResponseMessage> ExceptionsAsync(Guid organizationId, Insights.ExceptionQuery query, CancellationToken ct);
     Task<ResponseMessage> ExceptionsAsync(Guid organizationId, Insights.ExceptionQuery query, Pagination page, CancellationToken ct);
     Task<ResponseMessage> StoreHealthAsync(Guid storeId, CancellationToken ct);
+    Task<ResponseMessage> CashierDashboardAsync(string period, CancellationToken ct);
     Task<ResponseMessage> ManualDiscountsAsync(Guid registerId, CancellationToken ct);
     Task<ResponseMessage> CustomersAsync(Guid organizationId, Pagination page, CancellationToken ct);
     Task<ResponseMessage> CustomerAsync(Guid id, CancellationToken ct);

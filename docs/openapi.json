@@ -1310,6 +1310,45 @@
         }
       }
     },
+    "/api/v1/loyalty/pos/customers/enroll": {
+      "post": {
+        "tags": [
+          "LoyaltyPos"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EnrollRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EnrollRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/EnrollRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerLookupResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/loyalty/pos/transactions/quote": {
       "post": {
         "tags": [
@@ -8010,6 +8049,86 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/alpha/cashier/dashboard": {
+      "get": {
+        "tags": [
+          "Alpha"
+        ],
+        "description": "The signed-in cashier's own sales for today|week|month in their store's zone and the organization currency: net sales, sales, average basket and items against the previous period, cash and card, refunds, waiting refund requests, a series and the top 5 products.",
+        "parameters": [
+          {
+            "name": "period",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "default": "today"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeOfCashierDashboardView"
                 }
               }
             }
@@ -18346,6 +18465,110 @@
           }
         }
       },
+      "CashierDashboardView": {
+        "required": [
+          "period",
+          "currency",
+          "timeZoneId",
+          "from",
+          "to",
+          "netSalesCents",
+          "sales",
+          "averageBasketCents",
+          "items",
+          "cashCents",
+          "cardCents",
+          "refundCents",
+          "refunds",
+          "pendingRequests",
+          "series",
+          "topProducts"
+        ],
+        "type": "object",
+        "properties": {
+          "period": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "timeZoneId": {
+            "type": "string"
+          },
+          "from": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "to": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "netSalesCents": {
+            "$ref": "#/components/schemas/Comparison"
+          },
+          "sales": {
+            "$ref": "#/components/schemas/Comparison"
+          },
+          "averageBasketCents": {
+            "$ref": "#/components/schemas/Comparison"
+          },
+          "items": {
+            "$ref": "#/components/schemas/Comparison"
+          },
+          "cashCents": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "cardCents": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "refundCents": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "refunds": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "pendingRequests": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "series": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SeriesPoint"
+            }
+          },
+          "topProducts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TopProductRow"
+            }
+          }
+        }
+      },
       "CashMovementInput": {
         "required": [
           "type",
@@ -21702,6 +21925,18 @@
         },
         "additionalProperties": false
       },
+      "EnrollRequest": {
+        "required": [
+          "customerId"
+        ],
+        "type": "object",
+        "properties": {
+          "customerId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
       "EnvelopeOfAccountView": {
         "required": [
           "success",
@@ -21798,6 +22033,32 @@
               },
               {
                 "$ref": "#/components/schemas/BulkDeleteView"
+              }
+            ]
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "EnvelopeOfCashierDashboardView": {
+        "required": [
+          "success",
+          "data",
+          "message"
+        ],
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "data": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CashierDashboardView"
               }
             ]
           },
