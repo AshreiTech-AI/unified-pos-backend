@@ -70,7 +70,7 @@ public partial class AlphaWorkflowTests
     }
 
     [Fact]
-    public async Task RefundLeavesUnitCountUnchangedAndManagerSeesOnlyPinnedStore()
+    public async Task ReturnedUnitsComeOffBasketsAndTopProductsForThePinnedStore()
     {
         using var f = await Fixture.Create();
         var sale = await CompleteCashSaleAsync(f);
@@ -78,12 +78,19 @@ public partial class AlphaWorkflowTests
         await SeedCompletedSaleAsync(f, DateTime.UtcNow.Date.AddHours(2), 500, karachi.Id, karachiRegister.Id, quantity: 5);
         var manager = await SelectedManagerAsync(f);
         var lineId = (await f.Context.Set<CheckoutDraftLine>().SingleAsync(x => x.CheckoutDraftId == sale.Id)).Id;
-        await manager.RefundSaleAsync(sale.Id, new() { ExpectedRevision = 0, Lines = [new() { LineId = lineId, Quantity = 1 }], Reason = "Damaged", Method = AlphaService.CashTender }, Key(), default);
+        await manager.RefundSaleAsync(sale.Id, new() { ExpectedRevision = 0, Lines = [new() { LineId = lineId, Quantity = 1, Disposition = "discard" }], Reason = "Damaged", Method = AlphaService.CashTender }, Key(), default);
 
         var pinned = Assert.Single(Assert.IsType<SalesReportView>((await manager.SalesReportAsync(f.Actor.OrganizationId, Today(), default)).data).Totals);
-        Assert.Equal((2L, 125L, 0, 0), (pinned.UnitCount, pinned.RefundCents, pinned.SplitTenderCount, pinned.UntenderedCount));
+        Assert.Equal((1L, 125L, 0, 0), (pinned.UnitCount, pinned.RefundCents, pinned.SplitTenderCount, pinned.UntenderedCount));
+        Assert.Equal(125L, pinned.AverageBasketCents);
+        // The returned half comes off the cash it was paid with; what was received stays on record.
+        Assert.Equal((250L, 125L, 0L), (pinned.CashCents, pinned.NetCashCents, pinned.NetCardCents));
+        var category = Assert.Single(Assert.IsType<SalesReportView>((await manager.SalesReportAsync(f.Actor.OrganizationId, Today("category"), default)).data).Rows);
+        Assert.Equal(125L, category.NetSalesCents);
+        var kept = Assert.Single(Assert.IsType<TopProductsView>((await manager.TopProductsAsync(f.Actor.OrganizationId, Today(), default)).data).Rows);
+        Assert.Equal((1L, 125L), (kept.Quantity, kept.AmountCents));
         var owner = await OwnerAsync(f);
-        Assert.Equal(7L, Assert.Single(Assert.IsType<SalesReportView>((await owner.SalesReportAsync(f.Actor.OrganizationId, Today(), default)).data).Totals).UnitCount);
+        Assert.Equal(6L, Assert.Single(Assert.IsType<SalesReportView>((await owner.SalesReportAsync(f.Actor.OrganizationId, Today(), default)).data).Totals).UnitCount);
     }
 
     [Fact]

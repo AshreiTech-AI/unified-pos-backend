@@ -79,17 +79,17 @@ public partial class AlphaWorkflowTests
         var sale = await CompleteCashSaleAsync(f);
         var manager = await SelectedManagerAsync(f);
         var lineId = (await f.Context.Set<CheckoutDraftLine>().SingleAsync()).Id;
-        await manager.RefundSaleAsync(sale.Id, new() { ExpectedRevision = 0, Lines = [new() { LineId = lineId, Quantity = 1 }], Reason = "Damaged", Method = AlphaService.CashTender }, Key(), default);
+        await manager.RefundSaleAsync(sale.Id, new() { ExpectedRevision = 0, Lines = [new() { LineId = lineId, Quantity = 1, Disposition = "discard" }], Reason = "Damaged", Method = AlphaService.CashTender }, Key(), default);
         var owner = await OwnerAsync(f);
 
         var overview = Assert.IsType<OverviewView>((await owner.OverviewAsync(org, new() { Period = "today" }, default)).data);
         Assert.Equal(("PKR", "UTC"), (overview.Currency, overview.TimeZoneId));
-        Assert.Equal((125L, 1L, 250L), (overview.NetSalesCents.Current, overview.Transactions.Current, overview.AverageBasketCents.Current));
+        Assert.Equal((125L, 1L, 125L), (overview.NetSalesCents.Current, overview.Transactions.Current, overview.AverageBasketCents.Current));
         Assert.Equal(overview.From.AddDays(-7), overview.PreviousFrom);
         Assert.Equal(125L, overview.Hourly.Sum());
         Assert.Equal(125L, overview.Series.Sum(x => x.CurrentCents));
         var category = Assert.Single(overview.Categories);
-        Assert.Equal((250L, 10_000), (category.AmountCents, category.ShareBasisPoints));
+        Assert.Equal((125L, 10_000), (category.AmountCents, category.ShareBasisPoints));
         var store = Assert.Single(overview.StoreRanking);
         Assert.Equal((f.Store.Id, 125L, 1, (int?)null), (store.StoreId, store.NetSalesCents, store.Transactions, store.GrowthBasisPoints));
 

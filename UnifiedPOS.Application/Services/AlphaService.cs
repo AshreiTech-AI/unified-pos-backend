@@ -20,7 +20,7 @@ public sealed partial class AlphaService(IUnitOfWork uow, IRequestContext reques
     private bool OrganizationAdmin => request.Role is UserRole.Owner or UserRole.Admin;
 
     private async Task<User> ActorAsync(CancellationToken ct) =>
-        await uow.UserRepository.FindUserAsync(x => x.Id == ActorId && x.OrganizationId == OrgId && x.IsActive && x.Role == request.Role, ct, false)
+        OperationActor ?? await uow.UserRepository.FindUserAsync(x => x.Id == ActorId && x.OrganizationId == OrgId && x.IsActive && x.Role == request.Role, ct, false)
         ?? throw PosException.Forbidden();
 
     private async Task OrganizationScopeAsync(Guid organizationId, CancellationToken ct)

@@ -81,7 +81,8 @@ public sealed partial class AlphaService
 
         var sales = (await Repository.SalesBucketsAsync(scope, grouping, ct)).GroupBy(x => (x.Currency, Key: Fold(x.Key))).ToDictionary(g => g.Key, g => Combine(g));
         var refunds = (await Repository.RefundBucketsAsync(scope, grouping, ct)).GroupBy(x => (x.Currency, Key: Fold(x.Key)))
-            .ToDictionary(g => g.Key, g => new RefundBucket(g.Key.Currency, g.Key.Key, g.Sum(x => x.AmountCents), g.Sum(x => x.RefundCount), g.Sum(x => x.VoidCount)));
+            .ToDictionary(g => g.Key, g => new RefundBucket(g.Key.Currency, g.Key.Key, g.Sum(x => x.AmountCents), g.Sum(x => x.RefundCount), g.Sum(x => x.VoidCount), UnitCount: g.Sum(x => x.UnitCount),
+                CashCents: g.Sum(x => x.CashCents), CardCents: g.Sum(x => x.CardCents), ListCents: g.Any(x => x.ListCents.HasValue) ? g.Sum(x => x.ListCents) : null));
         var minutes = query.GroupBy is "hour" or "register" ? await ActiveMinutesAsync(scope, zone, query.GroupBy, ct) : null;
         var keys = sales.Keys.Union(refunds.Keys).ToArray();
         var labels = timed ? new Dictionary<Guid, string>() : await Repository.NamesAsync(query.GroupBy, keys.Select(x => Guid.Parse(x.Key)).Distinct().ToArray(), ct);
@@ -190,7 +191,7 @@ public sealed partial class AlphaService
     {
         if (query.Limit is < 1 or > 50) throw PosException.Invalid("limit must be 1–50.");
         var scope = await ReportScopeAsync(organizationId, query, ct);
-        return new TopProductsView(organizationId, scope.From, scope.To, (await Repository.TopProductsAsync(SaleFilter(scope), query.Limit, ct)).ToArray());
+        return new TopProductsView(organizationId, scope.From, scope.To, (await Repository.TopProductsAsync(scope, query.Limit, ct)).ToArray());
     }
 
     // Owner/Admin and Platform report on the organization; a Manager is pinned to the selected store; Cashiers have no reports.
@@ -236,12 +237,13 @@ public sealed partial class AlphaService
         var lines = sale?.LineCount ?? 0;
         var costed = lines > 0 && sale!.UncostedLineCount == 0;
         var refunded = refund?.AmountCents ?? 0;
-        return new(key, label, currency, count, total, sale?.SubtotalCents ?? 0, sale?.TaxCents ?? 0, sale?.CashCents ?? 0, sale?.CardCents ?? 0, count == 0 ? 0 : total / count,
+        return new(key, label, currency, count, total, sale?.SubtotalCents ?? 0, sale?.TaxCents ?? 0, sale?.CashCents ?? 0, sale?.CardCents ?? 0, count == 0 ? 0 : Math.Max(0, total - refunded) / count,
             sale == null ? 0 : sale.DiscountCents, sale == null ? 0 : sale.DiscountedSalesCount,
             costed ? sale!.CostCents : null, costed ? checked(sale!.SubtotalCents - sale.CostCents) : null,
             lines == 0 ? null : (int)((long)(lines - sale!.UncostedLineCount) * 10_000 / lines),
-            refunded, refund?.RefundCount ?? 0, refund?.VoidCount ?? 0, checked(total - refunded),
+            refunded, refund?.RefundCount ?? 0, refund?.VoidCount ?? 0, checked(total - (refund?.ListCents ?? refunded)),
             sale is { TimedSalesCount: > 0 } ? (int)(sale.CheckoutSecondsTotal / sale.TimedSalesCount) : null, activeMinutes,
-            sale?.SplitTenderCount ?? 0, sale?.SplitTenderCents ?? 0, sale?.UntenderedCount ?? 0, sale?.UntenderedCents ?? 0, sale?.UnitCount ?? 0);
+            sale?.SplitTenderCount ?? 0, sale?.SplitTenderCents ?? 0, sale?.UntenderedCount ?? 0, sale?.UntenderedCents ?? 0, Math.Max(0, (sale?.UnitCount ?? 0) - (refund?.UnitCount ?? 0)),
+            NetCashCents: Math.Max(0, (sale?.CashCents ?? 0) - (refund?.CashCents ?? 0)), NetCardCents: Math.Max(0, (sale?.CardCents ?? 0) - (refund?.CardCents ?? 0)));
     }
 }

@@ -47,7 +47,9 @@ public static class InsightsDTO
         long RefundCents = 0, int RefundCount = 0, int VoidCount = 0, long NetSalesCents = 0, int? AverageCheckoutSeconds = null, int? ActiveRegisterMinutes = null,
         int SplitTenderCount = 0, long SplitTenderCents = 0, int UntenderedCount = 0, long UntenderedCents = 0, long UnitCount = 0,
         // Store, register and cashier rows only: the local hour of day (store zone of each sale) with the highest net sales.
-        int? PeakHour = null, long? PeakHourNetSalesCents = null);
+        int? PeakHour = null, long? PeakHourNetSalesCents = null,
+        // Cash and card of the sales that were kept: what was returned comes off the way it was paid.
+        long NetCashCents = 0, long NetCardCents = 0);
     public record SalesReportView(Guid OrganizationId, DateTime From, DateTime To, string GroupBy, SalesReportRow[] Rows, SalesReportRow[] Totals, string TimeZoneId = "UTC");
     public record TopProductRow(Guid ProductId, string Name, string Sku, string Currency, long Quantity, long AmountCents);
     public record TopProductsView(Guid OrganizationId, DateTime From, DateTime To, TopProductRow[] Rows);
@@ -186,7 +188,7 @@ public static class InsightsDTO
     // Raw aggregates projected by the repository before labels are attached.
     public record CashierDashboardView(string Period, string Currency, string TimeZoneId, DateTime From, DateTime To,
         Comparison NetSalesCents, Comparison Sales, Comparison AverageBasketCents, Comparison Items,
-        long CashCents, long CardCents, long RefundCents, int Refunds, int PendingRequests,
+        long CashCents, long CardCents, long RefundCents, int Refunds,
         SeriesPoint[] Series, TopProductRow[] TopProducts);
     public record ReportScope(Guid OrganizationId, Guid? StoreId, Guid? RegisterId, Guid? CashierId, DateTime From, DateTime To,
         bool IncludeIdentifiers = false);
@@ -196,7 +198,9 @@ public static class InsightsDTO
         Guid? OrganizationId = null, Guid? StoreId = null, int SplitTenderCount = 0, long SplitTenderCents = 0, int UntenderedCount = 0, long UntenderedCents = 0, long UnitCount = 0);
     // Completed sales and refunds per UTC quarter-hour slot, entity key and store, so local hours can use each store's zone.
     public record HourlyNetBucket(string Currency, string Key, Guid OrganizationId, Guid StoreId, string Slot, long SalesCents, int SalesCount, long RefundCents);
-    public record RefundBucket(string Currency, string Key, long AmountCents, int RefundCount, int VoidCount, Guid? OrganizationId = null, Guid? StoreId = null);
+    public record RefundBucket(string Currency, string Key, long AmountCents, int RefundCount, int VoidCount, Guid? OrganizationId = null, Guid? StoreId = null, long UnitCount = 0,
+        // Returned share of the sale's own cash and card; category rows also carry the returned list-price amount.
+        long CashCents = 0, long CardCents = 0, long? ListCents = null);
     public record OnlineSpan(Guid RegisterId, DateTime StartedOn, DateTime LastSeenOn);
     public record StockCounts(int Low, int Out);
 }

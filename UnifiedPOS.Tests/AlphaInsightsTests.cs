@@ -54,7 +54,7 @@ public partial class AlphaWorkflowTests
     [Fact]
     public async Task StockDirectoryReportsStatusesAndAdjustmentsAreAuditedAndBounded()
     {
-        using var f = await Fixture.Create();
+        using var f = await Fixture.Create(stocked: false);
         var manager = await SelectedManagerAsync(f);
         var untracked = Assert.Single(Assert.IsType<DataListResponse<StockView>>((await f.Service.StockAsync(f.Store.Id, new(), new(), default)).data).Items);
         Assert.Equal((StockRules.Untracked, 0m), (untracked.Status, untracked.OnHand));
@@ -79,14 +79,12 @@ public partial class AlphaWorkflowTests
     }
 
     [Fact]
-    public async Task SalesLeaveLocalStockUntracked()
+    public async Task AStoreSellsOnlyWhatItHolds()
     {
-        using var f = await Fixture.Create();
-        await CompleteCashSaleAsync(f);
-        var admin = await f.AddActor(UserRole.Admin);
-        var summary = Assert.IsType<CatalogSummaryView>((await f.For(admin.User, admin.Session).CatalogSummaryAsync(f.Actor.OrganizationId, null, default)).data);
-        Assert.Equal((1, 1, 0, 0, 0, 0), (summary.TotalProducts, summary.PendingProducts, summary.SyncedProducts, summary.UnpricedProducts, summary.LowStockProducts, summary.OutOfStockProducts));
-        Assert.Equal(StockRules.Untracked, Assert.Single(Assert.IsType<DataListResponse<StockView>>((await f.Service.StockAsync(f.Store.Id, new(), new(), default)).data).Items).Status);
+        using var f = await Fixture.Create(stocked: false);
+        var refused = await Assert.ThrowsAsync<PosException>(() => CompleteCashSaleAsync(f));
+        Assert.Equal(409, refused.StatusCode);
+        Assert.False(await f.Context.Set<StockMovement>().AnyAsync());
     }
 
     [Fact]

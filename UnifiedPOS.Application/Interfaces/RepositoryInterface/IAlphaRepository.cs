@@ -36,7 +36,6 @@ public interface IAlphaRepository
     Task<DataListResponse<UnifiedPOS.Application.DTOs.CatalogAdditionsDTO.WarehouseOverviewView>> WarehouseOverviewAsync(Guid organizationId, string? search, string show, Pagination page, CancellationToken ct);
     Task<DataListResponse<UnifiedPOS.Application.DTOs.CatalogAdditionsDTO.TransferView>> TransfersAsync(Guid organizationId, Guid? storeId, Pagination page, CancellationToken ct);
     Task<DataListResponse<UnifiedPOS.Application.DTOs.OperationsDTO.RefundListItemView>> RefundListAsync(Guid organizationId, Guid? storeId, DateTime? from, DateTime? to, bool exchangesOnly, Pagination page, CancellationToken ct);
-    Task<DataListResponse<UnifiedPOS.Application.DTOs.RefundRequestDTO.RefundRequestRecord>> RefundRequestsAsync(Guid organizationId, Guid? storeId, Guid? requestedById, string? status, Pagination page, CancellationToken ct);
     Task<CheckoutDraft?> FindDraftAsync(Guid id, CancellationToken ct);
     Task<List<TResult>> ListAsync<T, TResult>(Expression<Func<T, bool>> filter, Expression<Func<T, TResult>> select, int take, CancellationToken ct) where T : Entity;
     Task<List<ShiftSales>> ShiftSalesAsync(Guid[] shiftIds, CancellationToken ct);
@@ -58,7 +57,7 @@ public interface IAlphaRepository
     Task<List<string>> SaleCurrenciesAsync(ReportScope scope, CancellationToken ct);
     Task<List<(Guid StoreId, DateTime HourUtc, int Count)>> SalesByStoreHourAsync(Guid organizationId, Guid? storeId, DateTime from, DateTime to, CancellationToken ct);
     Task<DateTime?> LastSaleAtAsync(Guid storeId, CancellationToken ct);
-    Task<List<TopProductRow>> TopProductsAsync(Expression<Func<CheckoutDraft, bool>> filter, int limit, CancellationToken ct);
+    Task<List<TopProductRow>> TopProductsAsync(ReportScope scope, int limit, CancellationToken ct);
     Task<DataListResponse<PlatformTopProductRow>> PlatformTopProductsAsync(ReportScope scope, string? currency, Pagination page, CancellationToken ct);
     Task<DataListResponse<TopCustomer>> PlatformCustomersAsync(ReportScope scope, string? currency, Pagination page, CancellationToken ct);
     Task<DataListResponse<PlatformExceptionItem>> PlatformExceptionsAsync(Guid? organizationId, Guid? storeId, string? currency, DateTime now, int days, Pagination page, CancellationToken ct);

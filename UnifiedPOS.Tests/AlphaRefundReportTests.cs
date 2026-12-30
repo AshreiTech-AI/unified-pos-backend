@@ -44,7 +44,7 @@ public partial class AlphaWorkflowTests
         var lineId = (await f.Context.Set<CheckoutDraftLine>().SingleAsync()).Id;
         var manager = await SelectedManagerAsync(f);
         var platform = await f.AddActor(UserRole.PlatformAdmin, true);
-        var refundOne = new RefundInput { ExpectedRevision = 0, Lines = [new() { LineId = lineId, Quantity = 1 }], Reason = "Damaged", Method = AlphaService.CashTender };
+        var refundOne = new RefundInput { ExpectedRevision = 0, Lines = [new() { LineId = lineId, Quantity = 1, Disposition = "discard" }], Reason = "Damaged", Method = AlphaService.CashTender };
         await AssertStatus(403, () => f.Service.RefundSaleAsync(sale.Id, refundOne, Key(), default));
         await AssertStatus(403, () => f.For(platform.User, platform.Session).RefundSaleAsync(sale.Id, refundOne, Key(), default));
         var drawerBefore = await ExpectedDrawerCashAsync(f);
@@ -53,12 +53,12 @@ public partial class AlphaWorkflowTests
         Assert.Equal((AlphaService.RefundKind, 125L), (first.Kind, first.AmountCents));
         Assert.Null(first.ShiftId);
         Assert.Equal(drawerBefore, await ExpectedDrawerCashAsync(f));
-        Assert.False(await f.Context.Set<StoreStock>().AnyAsync());
+        Assert.Equal(998, (await f.Context.Set<StoreStock>().SingleAsync()).Quantity);
         await AssertStatus(409, () => manager.RefundSaleAsync(sale.Id, refundOne, Key(), default));
         await AssertStatus(409, () => manager.VoidSaleAsync(sale.Id, new() { ExpectedRevision = 1, Reason = "Mistake" }, Key(), default));
-        await AssertStatus(400, () => manager.RefundSaleAsync(sale.Id, new() { ExpectedRevision = 1, Lines = [new() { LineId = lineId, Quantity = 2 }], Reason = "Too many" }, Key(), default));
+        await AssertStatus(400, () => manager.RefundSaleAsync(sale.Id, new() { ExpectedRevision = 1, Lines = [new() { LineId = lineId, Quantity = 2, Disposition = "discard" }], Reason = "Too many" }, Key(), default));
 
-        var second = Assert.IsType<RefundView>((await manager.RefundSaleAsync(sale.Id, new() { ExpectedRevision = 1, Lines = [new() { LineId = lineId, Quantity = 1 }], Reason = "Damaged", Method = AlphaService.ExternalCardTender }, Key(), default)).data);
+        var second = Assert.IsType<RefundView>((await manager.RefundSaleAsync(sale.Id, new() { ExpectedRevision = 1, Lines = [new() { LineId = lineId, Quantity = 1, Disposition = "discard" }], Reason = "Damaged", Method = AlphaService.ExternalCardTender }, Key(), default)).data);
         Assert.Equal(125, second.AmountCents);
         var state = Assert.IsType<SaleRefundsView>((await manager.SaleRefundsAsync(sale.Id, default)).data);
         Assert.Equal((250L, 0L, 2L, 0), (state.RefundedCents, state.RefundableCents, state.Revision, state.Lines[0].RefundableQuantity));
@@ -84,7 +84,7 @@ public partial class AlphaWorkflowTests
 
         var refund = Assert.IsType<RefundView>((await manager.RefundSaleAsync(sale.Id, new()
         {
-            ExpectedRevision = 0, Lines = [new() { LineId = lineId, Quantity = 1 }], Reason = "Damaged", Method = AlphaService.CashTender
+            ExpectedRevision = 0, Lines = [new() { LineId = lineId, Quantity = 1, Disposition = "discard" }], Reason = "Damaged", Method = AlphaService.CashTender
         }, Key(), default)).data);
 
         Assert.Null(refund.ShiftId);
@@ -113,7 +113,7 @@ public partial class AlphaWorkflowTests
 
         var voided = Assert.IsType<RefundView>((await manager.VoidSaleAsync(sale.Id, new() { ExpectedRevision = 0, Reason = "Rang up wrong customer" }, Key(), default)).data);
         Assert.Equal((AlphaService.VoidKind, 250L), (voided.Kind, voided.AmountCents));
-        Assert.False(await f.Context.Set<StoreStock>().AnyAsync());
+        Assert.Equal(1000, (await f.Context.Set<StoreStock>().SingleAsync()).Quantity);
         await AssertStatus(409, () => manager.VoidSaleAsync(sale.Id, new() { ExpectedRevision = 1, Reason = "Again" }, Key(), default));
 
         await ownerService.UpdateProductAsync(f.Product.Id, new() { ExpectedRevision = 3, Name = "Coffee", Category = "General", PriceCents = 125, Currency = "PKR", ClearCost = true }, Key(), default);

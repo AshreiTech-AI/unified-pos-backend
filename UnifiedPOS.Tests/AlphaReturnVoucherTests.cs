@@ -76,4 +76,10 @@ public partial class AlphaWorkflowTests
         Assert.Equal((10, 10, 7), (policy.RefundDays, policy.ExchangeDays, policy.VoucherDays));
         await AssertStatus(403, () => manager.SaveReturnPolicyAsync(organization, new() { RefundDays = 30, ExchangeDays = 30, VoucherDays = 7 }, Key(), default));
     }
+
+    private static async Task<(long Receipt, Guid LineId)> SaleForRequestAsync(Fixture f)
+    {
+        var sale = await CompleteCashSaleAsync(f);
+        return (sale.ReceiptNumber!.Value, (await f.Context.Set<CheckoutDraftLine>().SingleAsync()).Id);
+    }
 }

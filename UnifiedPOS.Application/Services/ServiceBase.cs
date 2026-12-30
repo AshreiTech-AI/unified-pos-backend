@@ -61,6 +61,9 @@ namespace UnifiedPOS.Application.Services
         {
             OrganizationId = OrgId, LocationId = locationId, ActorId = ActorId, Action = action, EntityId = id, Reason = reason
         });
+        /// <summary>The actor already checked for the running draft operation, so it is not read again and again.</summary>
+        protected User? OperationActor { get; private set; }
+
         protected Task<ResponseMessage> MutateAsync<T>(string action, string key, T payload, Func<Task<object?>> execute, CancellationToken ct)
         {
             if (!Guid.TryParse(key, out var operationId) || operationId == Guid.Empty) throw PosException.Invalid("Idempotency-Key must be a non-empty UUID.");
@@ -91,14 +94,18 @@ namespace UnifiedPOS.Application.Services
                     }
                     scopedHash = OperationHash.Of(new { hash, actor.Role, Stores = actor.Locations.Select(x => x.LocationId).Order().ToArray(), Registers = actor.Registers.Select(x => x.RegisterId).Order().ToArray(), activeRegisters,
                         SelectedStore = action == "Alpha.Store.Select" ? null : session.SelectedStoreId, SelectionSession = action == "Alpha.Store.Select" ? session.Id : (Guid?)null });
+                    if (action.StartsWith("Alpha.Draft.", StringComparison.Ordinal)) OperationActor = actor;
                 }
                 var existing = await uow.OperationRepository.FindOperationAsync(x => x.OrganizationId == OrgId && x.ActorId == ActorId && x.Key == operationKey, ct);
                 if (existing != null)
                 {
                     if (existing.PayloadHash != scopedHash) throw PosException.Conflict("Idempotency key was already used with a different payload.");
+                    OperationActor = null;
                     return JsonSerializer.Deserialize<ResponseMessage>(existing.ResponseJson)!;
                 }
-                var result = ResponseMessage.Ok(await execute());
+                ResponseMessage result;
+                try { result = ResponseMessage.Ok(await execute()); }
+                finally { OperationActor = null; }
                 uow.OperationRepository.AddOperation(new Operation { OrganizationId = OrgId, ActorId = ActorId, Key = operationKey, PayloadHash = scopedHash, ResponseJson = JsonSerializer.Serialize(result) });
                 return result;
             }, ct);

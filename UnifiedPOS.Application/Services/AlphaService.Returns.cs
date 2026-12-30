@@ -46,7 +46,6 @@ public sealed partial class AlphaService
         var sale = await ReceiptSaleAsync(storeId, receiptNumber, ct);
         var refunds = await RefundsWithLinesAsync(sale.Id, ct);
         if (refunds.Any(x => x.Kind == VoidKind)) throw PosException.Conflict("This sale was voided.");
-        if (await AwaitingApprovalAsync(sale.Id, ct)) throw PosException.Conflict("Decide this sale's pending refund request first.");
         var now = DateTime.UtcNow;
         foreach (var old in await Repository.TrackedListAsync<AlphaReturnVoucher>(x => x.SaleId == sale.Id && x.Status == OpenStatus, ct))
         {
@@ -208,4 +207,6 @@ public sealed partial class AlphaService
         DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), zone));
 
     private static ReturnPolicyView MapPolicy(Organization x) => new(x.RefundWindowDays, x.ExchangeWindowDays, x.VoucherValidDays);
+
+    private static string DisplayNameOf(User user) => user.DisplayName == "" ? user.UserName : user.DisplayName;
 }

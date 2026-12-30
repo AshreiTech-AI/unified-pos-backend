@@ -169,7 +169,7 @@ public static class AlphaDTO
     public record CategoryView(Guid Id, string Name, long Revision = 1);
     public record ProductView(Guid Id, Guid OrganizationId, Guid? StoreId, string Name, string Sku, string? Barcode, string Category, string Description, string SyncStatus, DateTime CreatedAt, string ReviewStatus = "not-required",
         long? PriceCents = null, string? Currency = null, long Revision = 1, bool IsActive = true, long? StorePriceCents = null, long? CostCents = null, Guid? ParentProductId = null, bool HasVariants = false, [property: System.Text.Json.Serialization.JsonIgnore] string? AttributesJson = null,
-        bool Refundable = true, bool Exchangeable = true)
+        bool Refundable = true, bool Exchangeable = true, decimal? InStock = null)
     {
         public Dictionary<string, string>? Attributes => AttributesJson == null ? null : System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, string>>(AttributesJson);
     }

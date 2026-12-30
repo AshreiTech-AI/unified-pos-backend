@@ -38,20 +38,34 @@ public sealed partial class AlphaService
         await OrganizationScopeAsync(organizationId, ct);
         if (storeId.HasValue) await StoreScopeAsync(organizationId, storeId.Value, false, ct);
         if (request.Role == UserRole.Manager) await StoreScopeAsync(organizationId, await SelectedStoreAsync(ct), false, ct);
+        Guid? cashierStore = null;
         if (request.Role == UserRole.Cashier)
         {
             var actor = await ActorAsync(ct);
             if (actor.Locations.Count != 1) throw PosException.Forbidden();
-            await StoreScopeAsync(organizationId, actor.Locations.Single().LocationId, false, ct);
+            cashierStore = actor.Locations.Single().LocationId;
+            await StoreScopeAsync(organizationId, cashierStore.Value, false, ct);
         }
         if (status is not ("pending" or "synced" or "all")) throw PosException.Invalid("Status must be pending, synced or all.");
         var synced = status == "synced";
         var all = status == "all";
         // Ordered by name so a product stays beside its variants across pages.
-        return ResponseMessage.Ok(await Repository.PageOrderedAsync<Product, ProductView>(x => x.OrganizationId == organizationId && x.MergedIntoId == null &&
+        var products = await Repository.PageOrderedAsync<Product, ProductView>(x => x.OrganizationId == organizationId && x.MergedIntoId == null &&
             (!storeId.HasValue || x.SubmittedAtLocationId == storeId) && (!sellableOnly || !x.HasVariants) && (parentId == null || x.ParentProductId == parentId) && (all || (synced ? x.SyncedOn != null : x.SyncedOn == null)) &&
             (page.SearchString == null || x.Name.Contains(page.SearchString) || x.Sku.Contains(page.SearchString) || x.Barcode == page.SearchString),
-            x => new ProductView(x.Id, x.OrganizationId, x.SubmittedAtLocationId, x.Name, x.Sku, x.Barcode, x.Category.Name, x.Description, x.SyncedOn == null ? "pending" : "synced", x.CreatedOn, x.PendingReview ? "pending" : x.ReviewedOn != null && x.ReviewedBy != null ? (x.IsActive ? "approved" : "rejected") : "not-required", x.PriceCents, x.Currency, x.Revision, x.IsActive, null, null, x.ParentProductId, x.HasVariants, x.VariantAttributesJson, !x.NotRefundable, !x.NotExchangeable), x => x.Name, page, ct));
+            x => new ProductView(x.Id, x.OrganizationId, x.SubmittedAtLocationId, x.Name, x.Sku, x.Barcode, x.Category.Name, x.Description, x.SyncedOn == null ? "pending" : "synced", x.CreatedOn, x.PendingReview ? "pending" : x.ReviewedOn != null && x.ReviewedBy != null ? (x.IsActive ? "approved" : "rejected") : "not-required", x.PriceCents, x.Currency, x.Revision, x.IsActive, null, null, x.ParentProductId, x.HasVariants, x.VariantAttributesJson, !x.NotRefundable, !x.NotExchangeable), x => x.Name, page, ct);
+        // The register shows what its own store has to sell.
+        if (cashierStore is { } shop)
+            products = new DataListResponse<ProductView>(await WithStoreStockAsync(shop, products.Items.ToList(), ct), products.TotalCount, products.CurrentPage, products.PageSize);
+        return ResponseMessage.Ok(products);
+    }
+
+    private async Task<List<ProductView>> WithStoreStockAsync(Guid storeId, List<ProductView> products, CancellationToken ct)
+    {
+        var ids = products.Select(x => x.Id).ToArray();
+        var stock = (await Repository.ListAsync<StoreStock, StoreStock>(x => x.LocationId == storeId && ids.Contains(x.ProductId), x => x, 1000, ct))
+            .ToDictionary(x => x.ProductId, x => x.Quantity);
+        return products.Select(x => x with { InStock = stock.GetValueOrDefault(x.Id) }).ToList();
     }
 
     public async Task<ResponseMessage> ProductAsync(Guid id, CancellationToken ct) => ResponseMessage.Ok(await ProductViewAsync(id, ct));
@@ -83,7 +97,7 @@ public sealed partial class AlphaService
             x => x.Id, new Pagination { PageSize = 2 }, ct);
         if (matches.TotalCount > 1) throw PosException.Conflict("Barcode and SKU resolve to different existing products; review the catalog codes.");
         if (matches.TotalCount == 0) throw PosException.Missing();
-        var view = await ProductViewAsync(matches.Items[0], ct);
+        var view = (await WithStoreStockAsync(store.Id, [await ProductViewAsync(matches.Items[0], ct)], ct))[0];
         // The register always sells at the store's effective price, so lookup carries the override when one exists.
         var storePrices = await StorePricesAsync(store.Id, [view.Id], ct);
         return ResponseMessage.Ok(storePrices.TryGetValue(view.Id, out var storePrice) ? view with { StorePriceCents = storePrice.PriceCents } : view);

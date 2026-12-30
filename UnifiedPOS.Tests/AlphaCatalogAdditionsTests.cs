@@ -16,7 +16,7 @@ public partial class AlphaWorkflowTests
     [Fact]
     public async Task Delete_all_removes_unused_products_with_their_stock_and_keeps_sold_ones()
     {
-        using var f = await Fixture.Create();
+        using var f = await Fixture.Create(stocked: false);
         var organizationId = f.Actor.OrganizationId;
         var (owner, session) = await f.AddActor(UserRole.Owner);
         var service = f.For(owner, session);
@@ -40,7 +40,7 @@ public partial class AlphaWorkflowTests
     [Fact]
     public async Task CategoriesAreUniqueRevisionControlledAndProtectedWhileUsed()
     {
-        using var f = await Fixture.Create();
+        using var f = await Fixture.Create(stocked: false);
         var admin = await f.AddActor(UserRole.Admin);
         var service = f.For(admin.User, admin.Session);
         var organizationId = f.Actor.OrganizationId;
@@ -62,7 +62,7 @@ public partial class AlphaWorkflowTests
     [Fact]
     public async Task ImportCreatesVariantsWithOpeningStockOrNothingAtAll()
     {
-        using var f = await Fixture.Create();
+        using var f = await Fixture.Create(stocked: false);
         var admin = await f.AddActor(UserRole.Admin);
         var service = f.For(admin.User, admin.Session);
         var organizationId = f.Actor.OrganizationId;
@@ -109,7 +109,7 @@ public partial class AlphaWorkflowTests
     [Fact]
     public async Task WarehouseReceiptsDivideStockAndTransfersNeverGoNegative()
     {
-        using var f = await Fixture.Create();
+        using var f = await Fixture.Create(stocked: false);
         var admin = await f.AddActor(UserRole.Admin);
         var service = f.For(admin.User, admin.Session);
         var organizationId = f.Actor.OrganizationId;
@@ -133,7 +133,7 @@ public partial class AlphaWorkflowTests
     [Fact]
     public async Task ImportedOpeningQuantitiesAreReceivedIntoTheWarehouse()
     {
-        using var f = await Fixture.Create();
+        using var f = await Fixture.Create(stocked: false);
         var admin = await f.AddActor(UserRole.Admin);
         var service = f.For(admin.User, admin.Session);
 
@@ -150,7 +150,7 @@ public partial class AlphaWorkflowTests
     [Fact]
     public async Task OverviewShowsWhereEachProductIs()
     {
-        using var f = await Fixture.Create();
+        using var f = await Fixture.Create(stocked: false);
         var admin = await f.AddActor(UserRole.Admin);
         var service = f.For(admin.User, admin.Session);
         var organizationId = f.Actor.OrganizationId;
@@ -173,7 +173,7 @@ public partial class AlphaWorkflowTests
     [Fact]
     public async Task CountsSetTheQuantityInAStoreOrTheWarehouse()
     {
-        using var f = await Fixture.Create();
+        using var f = await Fixture.Create(stocked: false);
         var admin = await f.AddActor(UserRole.Admin);
         var service = f.For(admin.User, admin.Session);
         var organizationId = f.Actor.OrganizationId;
@@ -193,7 +193,7 @@ public partial class AlphaWorkflowTests
     [Fact]
     public async Task StoreStockReturnsToTheWarehouseWithoutGoingNegative()
     {
-        using var f = await Fixture.Create();
+        using var f = await Fixture.Create(stocked: false);
         var admin = await f.AddActor(UserRole.Admin);
         var service = f.For(admin.User, admin.Session);
         var organizationId = f.Actor.OrganizationId;
@@ -220,7 +220,7 @@ public partial class AlphaWorkflowTests
     [Fact]
     public async Task SalesDeductTrackedStockAndRefundsRestockOnlyWhenChosen()
     {
-        using var f = await Fixture.Create();
+        using var f = await Fixture.Create(stocked: false);
         var admin = await f.AddActor(UserRole.Admin);
         var manager = f.For(admin.User, admin.Session);
         await manager.AdjustStockAsync(f.Store.Id, new() { ProductId = f.Product.Id, QuantityDelta = 3, Reason = "received" }, Key(), default);

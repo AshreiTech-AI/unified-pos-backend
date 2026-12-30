@@ -88,8 +88,9 @@ public partial class AlphaWorkflowTests
         Assert.Equal(1, await f.Context.Set<CheckoutDraft>().CountAsync());
         Assert.Equal(0, await f.Context.Set<Sale>().CountAsync());
         Assert.Equal(0, await f.Context.Set<Payment>().CountAsync());
-        Assert.False(await f.Context.Set<StoreStock>().AnyAsync());
-        Assert.False(await f.Context.Set<StockMovement>().AnyAsync());
+        // Stock leaves the store exactly once, however often completion is retried.
+        Assert.Equal(998, (await f.Context.Set<StoreStock>().SingleAsync()).Quantity);
+        Assert.Equal(1, await f.Context.Set<StockMovement>().CountAsync());
         await AssertStatus(409, () => f.Service.SaveDraftAsync(id, f.Input(), Key(), default));
         await AssertStatus(409, () => f.Service.DeleteDraftAsync(id, input, Key(), default));
         var drafts = Assert.IsType<DataListResponse<DraftView>>((await f.Service.DraftsAsync(f.Actor.OrganizationId, null, false, new(), default)).data);
@@ -470,7 +471,7 @@ public partial class AlphaWorkflowTests
         public AlphaService Service => For(Actor, Session);
         public AlphaService For(User user, Session session) => new(UnitOfWork, new ActorContext(user, session), new PasswordHasher<User>());
         private Fixture(DbContextOptions<POSContext>? options) { Options = options ?? new DbContextOptionsBuilder<POSContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options; Context = new(Options); UnitOfWork = Context.Database.IsRelational() ? new UnitOfWork(Context) : new TestUnitOfWork(Context); }
-        public static async Task<Fixture> Create(DbContextOptions<POSContext>? options = null)
+        public static async Task<Fixture> Create(DbContextOptions<POSContext>? options = null, bool stocked = true)
         {
             var f = new Fixture(options);
             if (f.Context.Database.IsRelational()) await f.Context.Database.MigrateAsync();
@@ -484,6 +485,8 @@ public partial class AlphaWorkflowTests
             f.Context.AddRange(org, category, f.Actor, f.Store, f.Register, f.Product, f.Session);
             // Completion requires an open drawer on the register, as a cashier would have at the till.
             f.Context.Add(new CashShift { OrganizationId = org.Id, StoreId = f.Store.Id, RegisterId = f.Register.Id, Currency = org.Currency, OpenedBy = f.Actor.Id, OpenedByName = "cashier" });
+            // The store holds plenty, so sales can be completed.
+            if (stocked) f.Context.Add(new StoreStock { LocationId = f.Store.Id, ProductId = f.Product.Id, Quantity = 1000 });
             await f.Context.SaveChangesAsync(); f.Context.ChangeTracker.Clear();
             return f;
         }

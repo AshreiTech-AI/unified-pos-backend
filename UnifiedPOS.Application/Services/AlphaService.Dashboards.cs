@@ -47,8 +47,8 @@ public sealed partial class AlphaService
         var refunds = await Repository.RefundBucketsAsync(current, "slot", ct);
         var oldSales = await Repository.SalesBucketsAsync(previous, "slot", ct);
         var oldRefunds = await Repository.RefundBucketsAsync(previous, "slot", ct);
-        var categories = await Repository.SalesBucketsAsync(current, "category", ct);
-        var oldCategories = await Repository.SalesBucketsAsync(previous, "category", ct);
+        var categories = await KeptByCategoryAsync(current, ct);
+        var oldCategories = await KeptByCategoryAsync(previous, ct);
         var stores = await Repository.SalesBucketsAsync(current, "store", ct);
         var storeRefunds = await Repository.RefundBucketsAsync(current, "store", ct);
         var oldStores = await Repository.SalesBucketsAsync(previous, "store", ct);
@@ -84,11 +84,11 @@ public sealed partial class AlphaService
             var oldRefundByStore = oldStoreRefunds.Where(x => x.Currency == currency).ToDictionary(x => x.Key, x => x.AmountCents);
             var oldNetByStore = oldStores.Where(x => x.Currency == currency).ToDictionary(x => x.Key, x => x.TotalCents - oldRefundByStore.GetValueOrDefault(x.Key));
             var ranking = stores.Where(x => x.Currency == currency).Select(x => new StoreRank(Guid.Parse(x.Key), storeNames.GetValueOrDefault(Guid.Parse(x.Key), x.Key),
-                x.TotalCents - refundByStore.GetValueOrDefault(x.Key), x.TransactionCount, x.TransactionCount == 0 ? 0 : x.TotalCents / x.TransactionCount,
+                x.TotalCents - refundByStore.GetValueOrDefault(x.Key), x.TransactionCount, x.TransactionCount == 0 ? 0 : Math.Max(0, x.TotalCents - refundByStore.GetValueOrDefault(x.Key)) / x.TransactionCount,
                 Compare(x.TotalCents - refundByStore.GetValueOrDefault(x.Key), oldNetByStore.GetValueOrDefault(x.Key)).ChangeBasisPoints))
                 .OrderByDescending(x => x.NetSalesCents).ThenBy(x => x.Name, StringComparer.Ordinal).Take(MaximumStoreRanking).ToArray();
             return new ActivityCurrencyView(currency, Compare(gross - refund, oldGross - oldRefund), Compare(refund, oldRefund), Compare(count, oldCount),
-                Compare(count == 0 ? 0 : gross / count, oldCount == 0 ? 0 : oldGross / oldCount),
+                Compare(count == 0 ? 0 : Math.Max(0, gross - refund) / count, oldCount == 0 ? 0 : Math.Max(0, oldGross - oldRefund) / oldCount),
                 keys.Select((key, i) => new SeriesPoint(key, currentSeries[i], previousSeries[i])).ToArray(), categoryGrowth, ranking, null, null);
         }).ToArray();
         return ResponseMessage.Ok(new ActivityDashboardView(query.Period, "UTC", query.OrganizationId, query.StoreId, from, now, previousFrom, previousTo, views, now));
@@ -203,8 +203,8 @@ public sealed partial class AlphaService
         var (oldSales, oldCount) = (previousSlots.Sum(x => x.TotalCents), previousSlots.Sum(x => x.TransactionCount));
         var net = sales - currentRefunds.Sum(x => x.AmountCents);
         var oldNet = oldSales - previousRefunds.Sum(x => x.AmountCents);
-        var basket = count == 0 ? 0 : sales / count;
-        var oldBasket = oldCount == 0 ? 0 : oldSales / oldCount;
+        var basket = count == 0 ? 0 : Math.Max(0, net) / count;
+        var oldBasket = oldCount == 0 ? 0 : Math.Max(0, oldNet) / oldCount;
 
         var hourly = new long[24];
         foreach (var slot in currentSlots) hourly[LocalTime(slot.Key, zone).Hour] += slot.TotalCents;
@@ -366,6 +366,15 @@ public sealed partial class AlphaService
         return values;
     }
 
+    // Category sales less what was returned in the period, both at the sold price.
+    private async Task<List<SalesBucket>> KeptByCategoryAsync(ReportScope scope, CancellationToken ct)
+    {
+        var sales = await Repository.SalesBucketsAsync(scope, "category", ct);
+        var returned = (await Repository.RefundBucketsAsync(scope, "category", ct))
+            .ToDictionary(x => (x.Currency, x.Key, x.OrganizationId, x.StoreId), x => x.ListCents ?? 0);
+        return sales.Select(x => x with { TotalCents = Math.Max(0, x.TotalCents - returned.GetValueOrDefault((x.Currency, x.Key, x.OrganizationId, x.StoreId))) }).ToList();
+    }
+
     // Previous-period gross per category key; selection stays on the current period, and "Other" gets whatever the listed categories leave.
     private static Dictionary<string, long> PreviousCategoryAmounts(IEnumerable<SalesBucket> previous, string currency) =>
         previous.Where(x => x.Currency == currency && x.TotalCents > 0).GroupBy(x => x.Key).ToDictionary(x => x.Key, x => x.Sum(y => y.TotalCents));
@@ -384,7 +393,7 @@ public sealed partial class AlphaService
 
     private async Task<CategoryShare[]> CategorySharesAsync(ReportScope scope, ReportScope previousScope, string currency, CancellationToken ct)
     {
-        var rows = (await Repository.SalesBucketsAsync(scope, "category", ct)).Where(x => x.Currency == currency && x.TotalCents > 0)
+        var rows = (await KeptByCategoryAsync(scope, ct)).Where(x => x.Currency == currency && x.TotalCents > 0)
             .OrderByDescending(x => x.TotalCents).ThenBy(x => x.Key, StringComparer.Ordinal).ToArray();
         var total = rows.Sum(x => x.TotalCents);
         if (total == 0) return [];
@@ -393,7 +402,7 @@ public sealed partial class AlphaService
         var shares = rows.Take(TopCategoryCount).Select(x => new CategoryShare(Guid.Parse(x.Key), names.GetValueOrDefault(Guid.Parse(x.Key), x.Key), x.TotalCents, Share(x.TotalCents))).ToList();
         var other = rows.Skip(TopCategoryCount).Sum(x => x.TotalCents);
         if (other > 0) shares.Add(new CategoryShare(null, "Other", other, Share(other)));
-        return WithCategoryGrowth(shares, PreviousCategoryAmounts(await Repository.SalesBucketsAsync(previousScope, "category", ct), currency));
+        return WithCategoryGrowth(shares, PreviousCategoryAmounts(await KeptByCategoryAsync(previousScope, ct), currency));
     }
 
     private async Task<StoreRank[]> StoreRankingAsync(ReportScope current, ReportScope previous, string currency, CancellationToken ct)

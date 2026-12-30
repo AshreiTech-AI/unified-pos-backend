@@ -28,7 +28,7 @@ public sealed partial class AlphaService
         var exchangeUntil = bought.AddDays(organization.ExchangeWindowDays);
         return ResponseMessage.Ok(BuildSaleRefunds(sale, refunds, RefundedQuantities(refunds)) with
         {
-            AwaitingApproval = await AwaitingApprovalAsync(sale.Id, ct), PurchasedAt = sale.CompletedOn, RefundUntil = refundUntil,
+            PurchasedAt = sale.CompletedOn, RefundUntil = refundUntil,
             ExchangeUntil = exchangeUntil, RefundOpen = today <= refundUntil, ExchangeOpen = today <= exchangeUntil,
             OpenVoucherCode = (await OpenVoucherAsync(sale.Id, ct))?.Code
         });
@@ -39,11 +39,8 @@ public sealed partial class AlphaService
         var sale = await DraftAsync(saleId, false, ct);
         if (!sale.CompletedOn.HasValue) throw PosException.Conflict("Only completed sales have refunds.");
         var refunds = await RefundsWithLinesAsync(saleId, ct);
-        return ResponseMessage.Ok(BuildSaleRefunds(sale, refunds, RefundedQuantities(refunds)) with { AwaitingApproval = await AwaitingApprovalAsync(saleId, ct) });
+        return ResponseMessage.Ok(BuildSaleRefunds(sale, refunds, RefundedQuantities(refunds)));
     }
-
-    private Task<bool> AwaitingApprovalAsync(Guid saleId, CancellationToken ct) =>
-        Repository.AnyAsync<AlphaRefundRequest>(x => x.SaleId == saleId && x.Status == PendingRequest, ct);
 
     public Task<ResponseMessage> RefundSaleAsync(Guid saleId, RefundInput model, string key, CancellationToken ct) => MutateAsync("Alpha.Sale.Refund", key, new { saleId, model }, async () =>
     {

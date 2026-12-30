@@ -31,7 +31,7 @@ public partial class AlphaWorkflowTests
 
             var sale = await CompleteCashSaleAsync(f);
             var lineId = (await f.Context.Set<UnifiedPOS.Domain.Entities.CheckoutDraftLine>().FirstAsync(x => x.CheckoutDraftId == sale.Id)).Id;
-            await manager.RefundSaleAsync(sale.Id, new() { ExpectedRevision = 0, Lines = [new() { LineId = lineId, Quantity = 1 }], Reason = "Damaged" }, Key(), default);
+            await manager.RefundSaleAsync(sale.Id, new() { ExpectedRevision = 0, Lines = [new() { LineId = lineId, Quantity = 1, Disposition = "discard" }], Reason = "Damaged" }, Key(), default);
             Assert.IsType<UnifiedPOS.Application.DTOs.OperationsDTO.SaleRefundsView>((await manager.SaleRefundsAsync(sale.Id, default)).data);
             Assert.IsType<StoreSummaryView>((await admin.StoreSummaryAsync(f.Store.Id, default)).data);
             Assert.IsType<CatalogSummaryView>((await admin.CatalogSummaryAsync(org, null, default)).data);

@@ -101,13 +101,26 @@ public sealed class SqlServerReportTranslationTests
         Assert.NotEmpty(commands.Commands);
     }
 
+    [Theory]
+    [InlineData("slot")]
+    [InlineData("store")]
+    [InlineData("category")]
+    [InlineData("total")]
+    public async Task RefundBucketsTranslateWithReturnedUnits(string grouping)
+    {
+        var (repository, commands, context) = Offline();
+        await using var _ = context;
+        Assert.Empty(await repository.RefundBucketsAsync(Scope(), grouping, default));
+        Assert.NotEmpty(commands.Commands);
+    }
+
     [Fact]
     public async Task OrganizationTopProductsTranslates()
     {
         var (repository, commands, context) = Offline();
         await using var _ = context;
         var organizationId = Guid.NewGuid();
-        await repository.TopProductsAsync(x => x.OrganizationId == organizationId, 10, default);
+        await repository.TopProductsAsync(Scope() with { OrganizationId = organizationId }, 10, default);
         Assert.Single(commands.Commands);
     }
 }

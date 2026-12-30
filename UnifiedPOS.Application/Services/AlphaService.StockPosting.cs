@@ -8,15 +8,16 @@ public sealed partial class AlphaService
     public const string RestockDisposition = "restock";
     public const string DiscardDisposition = "discard";
 
-    // Deducts tracked products (those with a stock row in the store) inside the completion transaction.
-    // Untracked products are sold without a movement; stock never goes negative.
+    // Deducts every sold product inside the completion transaction. A store sells only what it holds:
+    // a product with no stock row is not in the store, and stock never goes negative.
     private async Task PostSaleStockAsync(CheckoutDraft draft, CancellationToken ct)
     {
         var sold = draft.Lines.GroupBy(x => x.ProductId).ToDictionary(x => x.Key, x => (Quantity: x.Sum(l => l.Quantity), x.First().Name));
         var productIds = sold.Keys.ToArray();
         var rows = await Repository.TrackedListAsync<StoreStock>(x => x.LocationId == draft.StoreId && productIds.Contains(x.ProductId), ct);
-        var shortages = rows.Where(x => x.Quantity < sold[x.ProductId].Quantity)
-            .Select(x => $"{sold[x.ProductId].Name}: {sold[x.ProductId].Quantity} requested, {Math.Max(0, x.Quantity):0.##} in stock").ToArray();
+        var held = rows.ToDictionary(x => x.ProductId, x => x.Quantity);
+        var shortages = sold.Where(x => held.GetValueOrDefault(x.Key) < x.Value.Quantity)
+            .Select(x => $"{x.Value.Name}: {x.Value.Quantity} requested, {Math.Max(0, held.GetValueOrDefault(x.Key)):0.##} in stock").ToArray();
         if (shortages.Length > 0) throw PosException.Conflict("Insufficient stock. " + string.Join("; ", shortages) + ".");
         foreach (var stock in rows.OrderBy(x => x.ProductId))
             AddStoreStock(draft.OrganizationId, stock, -sold[stock.ProductId].Quantity, SaleStockReason, "", draft.Id);

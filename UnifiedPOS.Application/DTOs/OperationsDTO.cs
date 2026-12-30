@@ -89,7 +89,7 @@ public static class OperationsDTO
     public record RefundableLineView(Guid LineId, Guid ProductId, string Name, string Sku, int SoldQuantity, int RefundedQuantity, int RefundableQuantity,
         bool Refundable = true, bool Exchangeable = true);
     public record SaleRefundsView(Guid SaleId, string Currency, long TotalCents, long RefundedCents, long RefundableCents, long Revision, bool Voided,
-        RefundableLineView[] Lines, RefundView[] Refunds, bool AwaitingApproval = false,
+        RefundableLineView[] Lines, RefundView[] Refunds, 
         DateTime? PurchasedAt = null, DateOnly? RefundUntil = null, DateOnly? ExchangeUntil = null, bool RefundOpen = false, bool ExchangeOpen = false, string? OpenVoucherCode = null);
     // One recorded refund or void, with the sale that replaced it when it was an exchange.
     public record RefundListItemView(Guid Id, string Kind, Guid StoreId, string StoreName, Guid SaleId, long? SaleReceiptNumber, long ReceiptNumber,

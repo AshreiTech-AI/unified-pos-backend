@@ -79,6 +79,7 @@ public class CheckoutLoyaltyTests
         var register = new Register { Name = "Till", LocationId = store.Id, IsActive = true };
         var category = new Category { Name = "General", OrganizationId = h.Organization.Id };
         var product = new Product { Name = "Kettle", Sku = "KETTLE", PriceCents = Price, Currency = "USD", OrganizationId = h.Organization.Id, CategoryId = category.Id, SubmittedAtLocationId = store.Id };
+        h.Context.Add(new StoreStock { LocationId = store.Id, ProductId = product.Id, Quantity = 1000 });
         var session = new Session { UserId = cashier.Id, RefreshTokenHash = Key(), ExpiresOn = DateTime.UtcNow.AddHours(1) };
         h.Context.AddRange(register, category, product, session, new UserRegister { UserId = cashier.Id, RegisterId = register.Id },
             new CashShift { OrganizationId = h.Organization.Id, StoreId = store.Id, RegisterId = register.Id, Currency = "USD", OpenedBy = cashier.Id, OpenedByName = "cashier" });

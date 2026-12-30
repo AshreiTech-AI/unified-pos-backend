@@ -49,14 +49,13 @@ public sealed partial class AlphaService
         var series = Fold(sales, refunds, startDate);
         var oldSeries = Fold(oldSales, oldRefunds, previousStart);
 
-        var top = await Repository.TopProductsAsync(SaleFilter(current), CashierTopProducts, ct);
-        var pending = await Repository.CountAsync<AlphaRefundRequest>(x => x.RequestedById == ActorId && x.Status == PendingRequest, ct);
+        var top = await Repository.TopProductsAsync(current, CashierTopProducts, ct);
 
         return ResponseMessage.Ok(new CashierDashboardView(period, currency, zone.Id, from, to,
             Compare(gross - refunded, oldGross - oldRefunds.Sum(x => x.AmountCents)), Compare(count, oldCount),
-            Compare(count == 0 ? 0 : gross / count, oldCount == 0 ? 0 : oldGross / oldCount),
-            Compare(sales.Sum(x => x.UnitCount), oldSales.Sum(x => x.UnitCount)),
-            sales.Sum(x => x.CashCents), sales.Sum(x => x.CardCents), refunded, refunds.Sum(x => x.RefundCount + x.VoidCount), pending,
+            Compare(count == 0 ? 0 : Math.Max(0, gross - refunded) / count, oldCount == 0 ? 0 : Math.Max(0, oldGross - oldRefunds.Sum(x => x.AmountCents)) / oldCount),
+            Compare(Math.Max(0, sales.Sum(x => x.UnitCount) - refunds.Sum(x => x.UnitCount)), Math.Max(0, oldSales.Sum(x => x.UnitCount) - oldRefunds.Sum(x => x.UnitCount))),
+            Math.Max(0, sales.Sum(x => x.CashCents) - refunds.Sum(x => x.CashCents)), Math.Max(0, sales.Sum(x => x.CardCents) - refunds.Sum(x => x.CardCents)), refunded, refunds.Sum(x => x.RefundCount + x.VoidCount),
             keys.Select((key, i) => new SeriesPoint(key, series[i], oldSeries[i])).ToArray(),
             top.Where(x => x.Currency == currency).ToArray()));
     }

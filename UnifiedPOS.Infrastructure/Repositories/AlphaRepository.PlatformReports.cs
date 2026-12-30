@@ -87,13 +87,12 @@ public sealed partial class AlphaRepository
 
     public async Task<DataListResponse<PlatformTopProductRow>> PlatformTopProductsAsync(ReportScope scope, string? currency, Pagination page, CancellationToken ct)
     {
-        var grouped = from sale in ScopedSales(scope).Where(x => currency == null || x.Currency == currency)
-                      join line in context.Set<CheckoutDraftLine>().AsNoTracking() on sale.Id equals line.CheckoutDraftId
-                      group new { line.Name, line.Sku, line.Quantity, Amount = line.UnitPriceCents * line.Quantity }
-                        by new { sale.OrganizationId, sale.StoreId, line.ProductId, sale.Currency } into g
-                      // Ordering and paging run over translatable aggregates; records and name fallbacks are built after materializing.
-                      select new { g.Key.OrganizationId, g.Key.StoreId, g.Key.ProductId, g.Key.Currency, Name = g.Max(x => x.Name), Sku = g.Max(x => x.Sku),
-                          Quantity = g.Sum(x => (long)x.Quantity), AmountCents = g.Sum(x => x.Amount) };
+        var grouped = ProductMovements(scope).Where(x => currency == null || x.Currency == currency)
+            .GroupBy(x => new { x.OrganizationId, x.StoreId, x.ProductId, x.Currency })
+            // Ordering and paging run over translatable aggregates; records and name fallbacks are built after materializing.
+            .Select(g => new { g.Key.OrganizationId, g.Key.StoreId, g.Key.ProductId, g.Key.Currency, Name = g.Max(x => x.Name), Sku = g.Max(x => x.Sku),
+                Quantity = g.Sum(x => x.Quantity), AmountCents = g.Sum(x => x.Amount) })
+            .Where(x => x.Quantity > 0);
         var count = await grouped.CountAsync(ct);
         // Same order as the organization top-products report: amount, then quantity, then a stable identity.
         var rows = await grouped.OrderByDescending(x => x.AmountCents).ThenByDescending(x => x.Quantity)
