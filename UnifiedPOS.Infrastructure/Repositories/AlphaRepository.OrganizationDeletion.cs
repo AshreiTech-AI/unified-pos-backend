@@ -30,6 +30,7 @@ public sealed partial class AlphaRepository
         await context.Set<CheckoutQuote>().Where(x => users.Contains(x.CashierId) || registers.Contains(x.RegisterId) || drafts.Contains(x.DraftId)).ExecuteDeleteAsync(ct);
         await context.Set<CheckoutDraftLine>().Where(x => drafts.Contains(x.CheckoutDraftId)).ExecuteDeleteAsync(ct);
         await context.Set<CheckoutTender>().Where(x => drafts.Contains(x.CheckoutDraftId)).ExecuteDeleteAsync(ct);
+        await context.Set<AlphaReturnVoucher>().Where(x => x.OrganizationId == organizationId).ExecuteDeleteAsync(ct);
         await context.Set<AlphaRefundRequest>().Where(x => x.OrganizationId == organizationId).ExecuteDeleteAsync(ct);
         var refundIds = context.Set<AlphaRefund>().Where(x => x.OrganizationId == organizationId).Select(x => x.Id);
         await context.Set<AlphaRefundLine>().Where(x => refundIds.Contains(x.RefundId)).ExecuteDeleteAsync(ct);

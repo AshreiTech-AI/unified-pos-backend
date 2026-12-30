@@ -19,32 +19,20 @@ public partial class AlphaWorkflowTests
         Assert.IsType<ShiftView>((await f.Service.CurrentShiftAsync(f.Register.Id, default)).data).ExpectedCashCents;
 
     [Fact]
-    public async Task ReceiptLookupReturnsRefundableLinesWithinAssignedStore()
+    public async Task ReceiptLookupIsForThoseWhoIssueVouchers()
     {
         using var f = await Fixture.Create();
         var sale = await CompleteCashSaleAsync(f);
-        var result = Assert.IsType<SaleRefundsView>((await f.Service.RefundableReceiptAsync(f.Store.Id, sale.ReceiptNumber!.Value, default)).data);
+        var manager = await SelectedManagerAsync(f);
+        var result = Assert.IsType<SaleRefundsView>((await manager.RefundableReceiptAsync(f.Store.Id, sale.ReceiptNumber!.Value, default)).data);
         Assert.Equal(sale.Id, result.SaleId);
         Assert.Equal(2, Assert.Single(result.Lines).RefundableQuantity);
-        await AssertStatus(400, () => f.Service.RefundableReceiptAsync(f.Store.Id, 0, default));
-        await AssertStatus(404, () => f.Service.RefundableReceiptAsync(f.Store.Id, long.MaxValue, default));
+        Assert.True(result.RefundOpen && result.ExchangeOpen);
+        await AssertStatus(400, () => manager.RefundableReceiptAsync(f.Store.Id, 0, default));
+        await AssertStatus(404, () => manager.RefundableReceiptAsync(f.Store.Id, long.MaxValue, default));
+        await AssertStatus(403, () => f.Service.RefundableReceiptAsync(f.Store.Id, sale.ReceiptNumber.Value, default));
         var platform = await f.AddActor(UserRole.PlatformAdmin, true);
         await AssertStatus(403, () => f.For(platform.User, platform.Session).RefundableReceiptAsync(f.Store.Id, sale.ReceiptNumber.Value, default));
-    }
-
-    [Fact]
-    public async Task CashierCanRefundReceiptDirectlyAndRetrySafely()
-    {
-        using var f = await Fixture.Create();
-        var sale = await CompleteCashSaleAsync(f);
-        var lineId = (await f.Context.Set<CheckoutDraftLine>().SingleAsync()).Id;
-        var input = new RefundInput { ExpectedRevision = 0, Lines = [new() { LineId = lineId, Quantity = 1 }], Reason = "Damaged", Method = AlphaService.CashTender };
-        var key = Key();
-        var refund = Assert.IsType<RefundView>((await f.Service.RefundReceiptSaleAsync(f.Store.Id, sale.ReceiptNumber!.Value, input, key, default)).data);
-        await f.Service.RefundReceiptSaleAsync(f.Store.Id, sale.ReceiptNumber.Value, input, key, default);
-        Assert.Equal(125, refund.AmountCents);
-        Assert.Single(await f.Context.Set<AlphaRefund>().ToListAsync());
-        await AssertStatus(409, () => f.Service.RefundReceiptSaleAsync(f.Store.Id, sale.ReceiptNumber.Value, input, Key(), default));
     }
 
     [Fact]

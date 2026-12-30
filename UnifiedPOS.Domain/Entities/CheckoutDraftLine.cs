@@ -14,4 +14,7 @@ public class CheckoutDraftLine : Entity
     public string? PriceOverrideReason { get; set; }
     // Product cost snapshotted at completion; null when the product had no cost.
     public long? UnitCostCents { get; set; }
+    // The product's return rules as they were when the sale was completed.
+    public bool NotRefundable { get; set; }
+    public bool NotExchangeable { get; set; }
 }

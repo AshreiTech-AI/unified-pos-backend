@@ -54,6 +54,12 @@ public sealed partial class AlphaService
         product.PriceCents = model.PriceCents;
         product.Currency = model.Currency;
         product.IsActive = model.IsActive;
+        product.NotRefundable = !(model.Refundable ?? !product.NotRefundable);
+        product.NotExchangeable = !(model.Exchangeable ?? !product.NotExchangeable);
+        // The rules of a grouping product are the rules of its sizes, which are what get sold.
+        if (product.HasVariants && (model.Refundable ?? model.Exchangeable) != null)
+            foreach (var variant in await Repository.TrackedListAsync<Product>(x => x.ParentProductId == product.Id, ct))
+                (variant.NotRefundable, variant.NotExchangeable) = (product.NotRefundable, product.NotExchangeable);
         product.Revision++;
         product.ModifiedOn = DateTime.UtcNow;
         AuditOrganization(product.OrganizationId, priceChanged ? "Alpha.Product.UpdatedWithPrice" : "Alpha.Product.Updated", id, product.SubmittedAtLocationId);

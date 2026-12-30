@@ -22,6 +22,15 @@ public partial class AlphaWorkflowTests
         var found = Assert.Single(Assert.IsType<DataListResponse<CustomerView>>((await f.Service.CustomersAsync(org, new() { SearchString = "555" }, default)).data).Items);
         Assert.Equal(created.Id, found.Id);
 
+        // Only a loyalty app sign-up, which brings an email, counts as signed up.
+        var member = new Domain.Loyalty.Entities.LoyaltyMember { CustomerId = created.Id, OrganizationId = org, MemberCode = "M1", PhoneE164 = "+15550100", Email = Domain.Loyalty.Entities.LoyaltyMember.PlaceholderEmail(created.Id) };
+        f.Context.Add(member);
+        await f.Context.SaveChangesAsync();
+        Assert.False(Assert.IsType<CustomerView>((await f.Service.CustomerAsync(created.Id, default)).data).IsLoyalty);
+        member.Email = "ana@example.com";
+        await f.Context.SaveChangesAsync();
+        Assert.True(Assert.IsType<CustomerView>((await f.Service.CustomerAsync(created.Id, default)).data).IsLoyalty);
+
         await AssertStatus(403, () => f.Service.UpdateCustomerAsync(created.Id, new() { Name = "Ana R", ExpectedRevision = 1 }, Key(), default));
         var manager = await SelectedManagerAsync(f);
         await AssertStatus(409, () => manager.UpdateCustomerAsync(created.Id, new() { Name = "Ana R", ExpectedRevision = 9 }, Key(), default));

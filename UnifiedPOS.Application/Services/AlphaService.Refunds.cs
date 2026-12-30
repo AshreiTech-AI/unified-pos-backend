@@ -17,14 +17,21 @@ public sealed partial class AlphaService
 
     public async Task<ResponseMessage> RefundableReceiptAsync(Guid storeId, long receiptNumber, CancellationToken ct)
     {
-        if (request.Role is not (UserRole.Cashier or UserRole.Manager or UserRole.Admin or UserRole.Owner)) throw PosException.Forbidden();
-        if (receiptNumber <= 0) throw PosException.Invalid("Receipt number must be positive.");
-        await StoreScopeAsync(OrgId, storeId, false, ct);
-        var match = await Repository.FindAsync<CheckoutDraft>(x => x.OrganizationId == OrgId && x.StoreId == storeId && x.ReceiptNumber == receiptNumber && x.CompletedOn != null && x.DeletedOn == null, ct)
-            ?? throw PosException.Missing();
-        var sale = await Repository.FindDraftAsync(match.Id, ct) ?? throw PosException.Missing();
+        var store = await ReturnStoreAsync(storeId, ct);
+        var sale = await ReceiptSaleAsync(storeId, receiptNumber, ct);
         var refunds = await RefundsWithLinesAsync(sale.Id, ct);
-        return ResponseMessage.Ok(BuildSaleRefunds(sale, refunds, RefundedQuantities(refunds)) with { AwaitingApproval = await AwaitingApprovalAsync(sale.Id, ct) });
+        var organization = await Repository.FindAsync<Organization>(x => x.Id == sale.OrganizationId, ct) ?? throw PosException.Missing();
+        var zone = StoreTimeZone(store);
+        var today = LocalDate(DateTime.UtcNow, zone);
+        var bought = LocalDate(sale.CompletedOn!.Value, zone);
+        var refundUntil = bought.AddDays(organization.RefundWindowDays);
+        var exchangeUntil = bought.AddDays(organization.ExchangeWindowDays);
+        return ResponseMessage.Ok(BuildSaleRefunds(sale, refunds, RefundedQuantities(refunds)) with
+        {
+            AwaitingApproval = await AwaitingApprovalAsync(sale.Id, ct), PurchasedAt = sale.CompletedOn, RefundUntil = refundUntil,
+            ExchangeUntil = exchangeUntil, RefundOpen = today <= refundUntil, ExchangeOpen = today <= exchangeUntil,
+            OpenVoucherCode = (await OpenVoucherAsync(sale.Id, ct))?.Code
+        });
     }
 
     public async Task<ResponseMessage> SaleRefundsAsync(Guid saleId, CancellationToken ct)
@@ -42,21 +49,6 @@ public sealed partial class AlphaService
     {
         var context = await RefundableSaleAsync(saleId, model.ExpectedRevision, ct);
         return await RecordRequestedRefundAsync(context, model, ct);
-    }, ct);
-
-    public Task<ResponseMessage> RefundReceiptSaleAsync(Guid storeId, long receiptNumber, RefundInput model, string key, CancellationToken ct) => MutateAsync("Alpha.Receipt.Refund", key, new { storeId, receiptNumber, model }, async () =>
-    {
-        if (request.Role != UserRole.Cashier) throw PosException.Forbidden();
-        if (receiptNumber <= 0) throw PosException.Invalid("Receipt number must be positive.");
-        var store = await StoreScopeAsync(OrgId, storeId, false, ct);
-        var match = await Repository.FindAsync<CheckoutDraft>(x => x.OrganizationId == OrgId && x.StoreId == storeId && x.ReceiptNumber == receiptNumber && x.CompletedOn != null && x.DeletedOn == null, ct) ?? throw PosException.Missing();
-        var sale = await Repository.FindDraftAsync(match.Id, ct) ?? throw PosException.Missing();
-        var refunds = await RefundsWithLinesAsync(sale.Id, ct);
-        if (refunds.Any(x => x.Kind == VoidKind)) throw PosException.Conflict("This sale was voided.");
-        if (refunds.Count != model.ExpectedRevision) throw PosException.Conflict("Refunds changed since you loaded this sale. Reload before refunding.");
-        // Once a cashier has raised a problem with a receipt, only an approval can refund it.
-        if (await AwaitingApprovalAsync(sale.Id, ct)) throw PosException.Conflict("This receipt is waiting for a manager to approve its refund request.");
-        return await RecordRequestedRefundAsync(new(sale, store, refunds, RefundedQuantities(refunds)), model, ct);
     }, ct);
 
     private async Task<RefundView> RecordRequestedRefundAsync(RefundContext context, RefundInput model, CancellationToken ct)
@@ -113,6 +105,7 @@ public sealed partial class AlphaService
         var refunds = await RefundsWithLinesAsync(saleId, ct);
         if (refunds.Any(x => x.Kind == VoidKind)) throw PosException.Conflict("This sale was voided.");
         if (refunds.Count != expectedRevision) throw PosException.Conflict("Refunds changed since you loaded this sale. Reload before refunding.");
+        if (await OpenVoucherAsync(saleId, ct) is { } open) throw PosException.Conflict($"Voucher {open.Code} is open for this sale. Cancel it first.");
         return new(sale, store, refunds, RefundedQuantities(refunds));
     }
 
@@ -178,7 +171,7 @@ public sealed partial class AlphaService
         var refundedCents = refunds.Sum(x => x.AmountCents);
         return new(sale.Id, sale.Currency, sale.TotalCents, refundedCents, voided ? 0 : sale.TotalCents - refundedCents, refunds.Count, voided,
             sale.Lines.OrderBy(x => x.Name).Select(x => new RefundableLineView(x.Id, x.ProductId, x.Name, x.Sku, x.Quantity, refunded.GetValueOrDefault(x.Id),
-                voided ? 0 : x.Quantity - refunded.GetValueOrDefault(x.Id))).ToArray(),
+                voided ? 0 : x.Quantity - refunded.GetValueOrDefault(x.Id), !x.NotRefundable, !x.NotExchangeable)).ToArray(),
             refunds.Select(MapRefund).ToArray());
     }
 

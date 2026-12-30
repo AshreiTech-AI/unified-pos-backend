@@ -258,6 +258,109 @@ namespace UnifiedPOS.Infrastructure.Databases.Migrations
                         });
                 });
 
+            modelBuilder.Entity("UnifiedPOS.Domain.Entities.AlphaReturnVoucher", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<long>("AmountCents")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(8)
+                        .HasColumnType("nvarchar(8)");
+
+                    b.Property<DateTime>("CreatedOn")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("nvarchar(3)");
+
+                    b.Property<DateTime>("ExpiresOn")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("IsException")
+                        .HasColumnType("bit");
+
+                    b.Property<Guid>("IssuedById")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(8)
+                        .HasColumnType("nvarchar(8)");
+
+                    b.Property<string>("LinesJson")
+                        .IsRequired()
+                        .HasMaxLength(-1)
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime>("ModifiedOn")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<Guid?>("RedeemedById")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("RedeemedOn")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("RefundId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<long>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid>("SaleId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<long>("SaleReceiptNumber")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(9)
+                        .HasColumnType("nvarchar(9)");
+
+                    b.Property<Guid>("StoreId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte[]>("Version")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RefundId");
+
+                    b.HasIndex("SaleId")
+                        .IsUnique()
+                        .HasFilter("[Status] = 'open'");
+
+                    b.HasIndex("OrganizationId", "Code")
+                        .IsUnique();
+
+                    b.HasIndex("OrganizationId", "CreatedOn");
+
+                    b.ToTable("AlphaReturnVoucher", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_AlphaReturnVoucher_Values", "[Kind] IN ('refund','exchange') AND [Status] IN ('open','redeemed','cancelled','expired') AND [AmountCents] >= 0 AND [Revision] > 0");
+                        });
+                });
+
             modelBuilder.Entity("UnifiedPOS.Domain.Entities.AuditEvent", b =>
                 {
                     b.Property<Guid>("Id")
@@ -836,6 +939,12 @@ namespace UnifiedPOS.Infrastructure.Databases.Migrations
                         .IsRequired()
                         .HasMaxLength(1000)
                         .HasColumnType("nvarchar(1000)");
+
+                    b.Property<bool>("NotExchangeable")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("NotRefundable")
+                        .HasColumnType("bit");
 
                     b.Property<string>("PriceOverrideReason")
                         .HasMaxLength(200)
@@ -1665,6 +1774,9 @@ namespace UnifiedPOS.Infrastructure.Databases.Migrations
                     b.Property<long>("DiscountSettingsRevision")
                         .HasColumnType("bigint");
 
+                    b.Property<int>("ExchangeWindowDays")
+                        .HasColumnType("int");
+
                     b.Property<DateTime>("ModifiedOn")
                         .HasColumnType("datetime2");
 
@@ -1673,11 +1785,17 @@ namespace UnifiedPOS.Infrastructure.Databases.Migrations
                         .HasMaxLength(1000)
                         .HasColumnType("nvarchar(1000)");
 
+                    b.Property<int>("RefundWindowDays")
+                        .HasColumnType("int");
+
                     b.Property<byte[]>("Version")
                         .IsConcurrencyToken()
                         .IsRequired()
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("rowversion");
+
+                    b.Property<int>("VoucherValidDays")
+                        .HasColumnType("int");
 
                     b.HasKey("Id");
 
@@ -1826,6 +1944,12 @@ namespace UnifiedPOS.Infrastructure.Databases.Migrations
                     b.Property<string>("NormalizedName")
                         .HasMaxLength(800)
                         .HasColumnType("nvarchar(800)");
+
+                    b.Property<bool>("NotExchangeable")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("NotRefundable")
+                        .HasColumnType("bit");
 
                     b.Property<Guid>("OrganizationId")
                         .HasColumnType("uniqueidentifier");
@@ -3856,6 +3980,20 @@ namespace UnifiedPOS.Infrastructure.Databases.Migrations
                 });
 
             modelBuilder.Entity("UnifiedPOS.Domain.Entities.AlphaRefundRequest", b =>
+                {
+                    b.HasOne("UnifiedPOS.Domain.Entities.AlphaRefund", null)
+                        .WithMany()
+                        .HasForeignKey("RefundId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("UnifiedPOS.Domain.Entities.CheckoutDraft", null)
+                        .WithMany()
+                        .HasForeignKey("SaleId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("UnifiedPOS.Domain.Entities.AlphaReturnVoucher", b =>
                 {
                     b.HasOne("UnifiedPOS.Domain.Entities.AlphaRefund", null)
                         .WithMany()

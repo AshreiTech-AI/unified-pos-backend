@@ -96,7 +96,7 @@ public sealed partial class AlphaService
                     OrganizationId = organizationId, SubmittedAtLocationId = managerStore, CategoryId = category.Id, ParentProductId = parentId,
                     Name = rowName, NormalizedName = normalized, Sku = code, Barcode = bar, Description = input.Description?.Trim() ?? "",
                     PriceCents = price, CostCents = cost, Currency = price.HasValue || cost.HasValue ? organization.Currency : null,
-                    IsActive = active, IsTaxable = false, MinimumAge = 0, HasVariants = hasVariants, VariantAttributesJson = attributes
+                    IsActive = active, NotRefundable = !input.Refundable, NotExchangeable = !input.Exchangeable, IsTaxable = false, MinimumAge = 0, HasVariants = hasVariants, VariantAttributesJson = attributes
                 }, quantities, warehouseQuantity));
             }
 

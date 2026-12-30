@@ -39,6 +39,8 @@ public static class AlphaDTO
         [Required, StringLength(100)] public string Category { get; set; } = "";
         [StringLength(1000)] public string Description { get; set; } = "";
         [Required, MaxLength(100)] public Guid[] ConfirmedSimilarIds { get; set; } = [];
+        public bool Refundable { get; set; } = true;
+        public bool Exchangeable { get; set; } = true;
     }
     public class DraftLineInput
     {
@@ -78,6 +80,9 @@ public static class AlphaDTO
         // Owner/Admin only. Omitted (null) keeps the current cost so older clients never erase it; clearCost removes it.
         [Range(0, 10000000000L)] public long? CostCents { get; set; }
         public bool ClearCost { get; set; }
+        // Omitted keeps the current rule.
+        public bool? Refundable { get; set; }
+        public bool? Exchangeable { get; set; }
     }
     public class StoreProductPriceInput
     {
@@ -163,7 +168,8 @@ public static class AlphaDTO
     public record AccountView(Guid Id, string Name, string UserName, UserRole Role, bool IsActive, Guid[] StoreIds, Guid[] RegisterIds);
     public record CategoryView(Guid Id, string Name, long Revision = 1);
     public record ProductView(Guid Id, Guid OrganizationId, Guid? StoreId, string Name, string Sku, string? Barcode, string Category, string Description, string SyncStatus, DateTime CreatedAt, string ReviewStatus = "not-required",
-        long? PriceCents = null, string? Currency = null, long Revision = 1, bool IsActive = true, long? StorePriceCents = null, long? CostCents = null, Guid? ParentProductId = null, bool HasVariants = false, [property: System.Text.Json.Serialization.JsonIgnore] string? AttributesJson = null)
+        long? PriceCents = null, string? Currency = null, long Revision = 1, bool IsActive = true, long? StorePriceCents = null, long? CostCents = null, Guid? ParentProductId = null, bool HasVariants = false, [property: System.Text.Json.Serialization.JsonIgnore] string? AttributesJson = null,
+        bool Refundable = true, bool Exchangeable = true)
     {
         public Dictionary<string, string>? Attributes => AttributesJson == null ? null : System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, string>>(AttributesJson);
     }

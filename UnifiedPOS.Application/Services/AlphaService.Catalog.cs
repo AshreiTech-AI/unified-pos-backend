@@ -51,7 +51,7 @@ public sealed partial class AlphaService
         return ResponseMessage.Ok(await Repository.PageOrderedAsync<Product, ProductView>(x => x.OrganizationId == organizationId && x.MergedIntoId == null &&
             (!storeId.HasValue || x.SubmittedAtLocationId == storeId) && (!sellableOnly || !x.HasVariants) && (parentId == null || x.ParentProductId == parentId) && (all || (synced ? x.SyncedOn != null : x.SyncedOn == null)) &&
             (page.SearchString == null || x.Name.Contains(page.SearchString) || x.Sku.Contains(page.SearchString) || x.Barcode == page.SearchString),
-            x => new ProductView(x.Id, x.OrganizationId, x.SubmittedAtLocationId, x.Name, x.Sku, x.Barcode, x.Category.Name, x.Description, x.SyncedOn == null ? "pending" : "synced", x.CreatedOn, x.PendingReview ? "pending" : x.ReviewedOn != null && x.ReviewedBy != null ? (x.IsActive ? "approved" : "rejected") : "not-required", x.PriceCents, x.Currency, x.Revision, x.IsActive, null, null, x.ParentProductId, x.HasVariants, x.VariantAttributesJson), x => x.Name, page, ct));
+            x => new ProductView(x.Id, x.OrganizationId, x.SubmittedAtLocationId, x.Name, x.Sku, x.Barcode, x.Category.Name, x.Description, x.SyncedOn == null ? "pending" : "synced", x.CreatedOn, x.PendingReview ? "pending" : x.ReviewedOn != null && x.ReviewedBy != null ? (x.IsActive ? "approved" : "rejected") : "not-required", x.PriceCents, x.Currency, x.Revision, x.IsActive, null, null, x.ParentProductId, x.HasVariants, x.VariantAttributesJson, !x.NotRefundable, !x.NotExchangeable), x => x.Name, page, ct));
     }
 
     public async Task<ResponseMessage> ProductAsync(Guid id, CancellationToken ct) => ResponseMessage.Ok(await ProductViewAsync(id, ct));
@@ -122,7 +122,8 @@ public sealed partial class AlphaService
         var category = await Repository.FindAsync<Category>(x => x.OrganizationId == organizationId && x.Name == categoryName, ct);
         if (category == null) { category = new Category { OrganizationId = organizationId, Name = categoryName }; Repository.Add(category); }
         var product = new Product { OrganizationId = organizationId, SubmittedAtLocationId = model.StoreId, CategoryId = category.Id, Name = name, NormalizedName = normalized,
-            Sku = sku, Barcode = barcode, Description = model.Description.Trim(), PriceCents = model.InitialPriceCents, Currency = model.InitialPriceCurrency, IsTaxable = false, MinimumAge = 0 };
+            Sku = sku, Barcode = barcode, Description = model.Description.Trim(), PriceCents = model.InitialPriceCents, Currency = model.InitialPriceCurrency, IsTaxable = false, MinimumAge = 0,
+            NotRefundable = !model.Refundable, NotExchangeable = !model.Exchangeable };
         Repository.Add(product);
         AuditOrganization(organizationId, "Alpha.Product.CreatedPending", product.Id, model.StoreId);
         return MapProduct(product, category.Name);
@@ -143,5 +144,6 @@ public sealed partial class AlphaService
     }, ct);
 
     private static ProductView MapProduct(Product x, string category) => new(x.Id, x.OrganizationId, x.SubmittedAtLocationId, x.Name, x.Sku, x.Barcode, category, x.Description, x.SyncedOn.HasValue ? "synced" : "pending", x.CreatedOn, x.PendingReview ? "pending" : x.ReviewedOn.HasValue && x.ReviewedBy.HasValue ? (x.IsActive ? "approved" : "rejected") : "not-required",
-        x.PriceCents, x.Currency, x.Revision, x.IsActive, ParentProductId: x.ParentProductId, HasVariants: x.HasVariants, AttributesJson: x.VariantAttributesJson);
+        x.PriceCents, x.Currency, x.Revision, x.IsActive, ParentProductId: x.ParentProductId, HasVariants: x.HasVariants, AttributesJson: x.VariantAttributesJson,
+        Refundable: !x.NotRefundable, Exchangeable: !x.NotExchangeable);
 }

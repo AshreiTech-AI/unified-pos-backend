@@ -8,20 +8,10 @@ namespace UnifiedPOS.API.Controllers;
 
 public sealed partial class AlphaController
 {
-    [EndpointDescription("Find a completed sale by receipt number within an authorized store and return refundable quantities and revision.")]
+    [EndpointDescription("Owner/Admin or selected-store Manager looks up a receipt before issuing a return voucher: returnable quantities, product rules, return dates and any open voucher.")]
     [ProducesResponseType(typeof(Envelope<SaleRefundsView>), 200)]
     [HttpGet("stores/{storeId:guid}/receipts/{receiptNumber:long}/refundable")]
     public Task<ResponseMessage> RefundableReceipt(Guid storeId, long receiptNumber, CancellationToken ct) => service.RefundableReceiptAsync(storeId, receiptNumber, ct);
-
-    [EndpointDescription("Cashier directly refunds selected lines from a completed receipt in their assigned store. No payment gateway or stock update is performed.")]
-    [ProducesResponseType(typeof(Envelope<RefundView>), 200)]
-    [HttpPost("stores/{storeId:guid}/receipts/{receiptNumber:long}/refunds")]
-    public Task<ResponseMessage> RefundReceiptSale(Guid storeId, long receiptNumber, RefundInput model, [FromHeader(Name = "Idempotency-Key")] string key, CancellationToken ct) => service.RefundReceiptSaleAsync(storeId, receiptNumber, model, key, ct);
-
-    [EndpointDescription("Cashier asks a manager to approve a refund for an item with a problem, in their assigned store. Nothing is refunded until approval. One pending request per sale.")]
-    [ProducesResponseType(typeof(Envelope<RefundRequestView>), 200)]
-    [HttpPost("stores/{storeId:guid}/receipts/{receiptNumber:long}/refund-requests")]
-    public Task<ResponseMessage> RequestRefund(Guid storeId, long receiptNumber, RefundRequestInput model, [FromHeader(Name = "Idempotency-Key")] string key, CancellationToken ct) => service.RequestRefundAsync(storeId, receiptNumber, model, key, ct);
 
     [HttpGet("organizations/{organizationId:guid}/refunds")]
     [ProducesResponseType(typeof(Envelope<DataListResponse<UnifiedPOS.Application.DTOs.OperationsDTO.RefundListItemView>>), 200)]

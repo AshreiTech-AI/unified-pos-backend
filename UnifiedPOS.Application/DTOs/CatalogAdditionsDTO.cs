@@ -92,6 +92,9 @@ public static class CatalogAdditionsDTO
         // Opening pieces received into the central warehouse; not for a manager.
         [Range(0, 1_000_000)] public int WarehouseQuantity { get; set; }
         [MaxLength(100)] public StoreQuantityInput[] Stock { get; set; } = [];
+        // Applies to every variant too.
+        public bool Refundable { get; set; } = true;
+        public bool Exchangeable { get; set; } = true;
         // A product with variants is priced and stocked per variant only.
         [MaxLength(100)] public ImportVariantInput[] Variants { get; set; } = [];
     }

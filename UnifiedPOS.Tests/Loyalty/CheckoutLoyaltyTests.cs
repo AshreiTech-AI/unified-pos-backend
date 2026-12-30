@@ -11,6 +11,7 @@ using UnifiedPOS.Domain.Loyalty.Entities;
 using UnifiedPOS.Domain.Loyalty.Errors;
 using static UnifiedPOS.Application.DTOs.AlphaDTO;
 using static UnifiedPOS.Application.DTOs.OperationsDTO;
+using static UnifiedPOS.Application.DTOs.ReturnDTO;
 
 namespace UnifiedPOS.Tests.Loyalty;
 
@@ -19,7 +20,7 @@ public class CheckoutLoyaltyTests
 {
     private const long Price = 10_000;
 
-    private sealed record Till(LoyaltyHarness H, AlphaService Pos, Location Store, Register Register, Product Product, Guid MemberId) : IDisposable
+    private sealed record Till(LoyaltyHarness H, AlphaService Pos, AlphaService Owner, Location Store, Register Register, Product Product, Guid MemberId) : IDisposable
     {
         public DraftInput Cart(int redeem = 0, int quantity = 1) => new()
         {
@@ -39,17 +40,17 @@ public class CheckoutLoyaltyTests
             return Assert.IsType<DraftView>((await Pos.CompleteDraftAsync(id, new() { ExpectedRevision = 1 }, Key(), default)).data);
         }
 
-        /// <summary>The cashier refunds some of a receipt.</summary>
+        /// <summary>An owner issues a voucher for part of a receipt and the cashier redeems it.</summary>
         public async Task<RefundView> RefundAsync(DraftView sale, int quantity)
         {
             H.Context.ChangeTracker.Clear();
-            var found = Assert.IsType<SaleRefundsView>((await Pos.RefundableReceiptAsync(Store.Id, sale.ReceiptNumber!.Value, default)).data);
-            var input = new RefundInput
-            {
-                ExpectedRevision = found.Revision, Reason = "Changed mind", Method = "cash",
-                Lines = [new() { LineId = found.Lines[0].LineId, Quantity = quantity, Disposition = "restock" }],
-            };
-            return Assert.IsType<RefundView>((await Pos.RefundReceiptSaleAsync(Store.Id, sale.ReceiptNumber!.Value, input, Key(), default)).data);
+            var found = Assert.IsType<SaleRefundsView>((await Owner.RefundableReceiptAsync(Store.Id, sale.ReceiptNumber!.Value, default)).data);
+            var lineId = found.Lines[0].LineId;
+            var voucher = Assert.IsType<VoucherView>((await Owner.IssueVoucherAsync(Store.Id, sale.ReceiptNumber!.Value,
+                new() { Kind = "refund", Reason = "Changed mind", Lines = [new() { LineId = lineId, Quantity = quantity }] }, Key(), default)).data);
+            var done = Assert.IsType<VoucherRedemptionView>((await Pos.RedeemVoucherAsync(Store.Id, voucher.Code,
+                new() { Lines = [new() { LineId = lineId, Disposition = "restock" }] }, Key(), default)).data);
+            return done.Refund;
         }
 
         /// <summary>Rings up the replacement items for a refund.</summary>
@@ -87,7 +88,12 @@ public class CheckoutLoyaltyTests
         var actor = new TestRequestContext(cashier.Id, h.Organization.Id, UserRole.Cashier, session.Id);
         var loyalty = new LoyaltyRegisterService(h.UnitOfWork, actor, new LoyaltyLedgerService(h.UnitOfWork, h.Clock),
             new LoyaltySettingsService(h.UnitOfWork), h.Notifications, h.Clock, NullLogger<LoyaltyRegisterService>.Instance);
-        return new Till(h, new AlphaService(h.UnitOfWork, actor, new PasswordHasher<User>(), loyalty), store, register, product, member.CustomerId);
+        var owner = await h.AddStaffAsync(UserRole.Owner);
+        var ownerSession = new Session { UserId = owner.Id, RefreshTokenHash = Key(), ExpiresOn = DateTime.UtcNow.AddHours(1) };
+        h.Context.Add(ownerSession);
+        await h.Context.SaveChangesAsync();
+        var issuer = new AlphaService(h.UnitOfWork, new TestRequestContext(owner.Id, h.Organization.Id, UserRole.Owner, ownerSession.Id), new PasswordHasher<User>(), loyalty);
+        return new Till(h, new AlphaService(h.UnitOfWork, actor, new PasswordHasher<User>(), loyalty), issuer, store, register, product, member.CustomerId);
     }
 
     [Fact]
@@ -154,21 +160,6 @@ public class CheckoutLoyaltyTests
         Assert.Equal(100, refund.PointsRestored);
         Assert.Equal(99, refund.PointsReversed);
         Assert.Equal(100, await till.BalanceAsync());
-    }
-
-    [Fact]
-    public async Task A_receipt_waiting_for_approval_cannot_be_refunded_directly()
-    {
-        using var till = await OpenAsync();
-        var sale = await till.SellAsync();
-        till.H.Context.ChangeTracker.Clear();
-        var found = Assert.IsType<SaleRefundsView>((await till.Pos.RefundableReceiptAsync(till.Store.Id, sale.ReceiptNumber!.Value, default)).data);
-        await till.Pos.RequestRefundAsync(till.Store.Id, sale.ReceiptNumber!.Value,
-            new() { Issue = "Box is damaged", Method = "cash", Lines = [new() { LineId = found.Lines[0].LineId, Quantity = 1 }] }, Key(), default);
-
-        var error = await Assert.ThrowsAsync<PosException>(() => till.RefundAsync(sale, 1));
-
-        Assert.Equal(409, error.StatusCode);
     }
 
     [Fact]

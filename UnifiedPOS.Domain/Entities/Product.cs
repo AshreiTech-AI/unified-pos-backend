@@ -27,6 +27,9 @@ namespace UnifiedPOS.Domain.Entities
         public bool IsTaxable { get; set; } = true;
         public int MinimumAge { get; set; }
         public bool IsActive { get; set; } = true;
+        // Stored as exceptions so every product is refundable and exchangeable unless someone says otherwise.
+        public bool NotRefundable { get; set; }
+        public bool NotExchangeable { get; set; }
         public bool PendingReview { get; set; }
         public Guid? SubmittedAtLocationId { get; set; }
         public Guid? ReviewedBy { get; set; }

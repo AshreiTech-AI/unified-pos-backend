@@ -106,8 +106,13 @@ public sealed partial class AlphaService
         var ids = draft.Lines.Select(x => x.ProductId).ToArray();
         var costs = (await Repository.ListAsync<Product, ProductCost>(x => ids.Contains(x.Id), x => new ProductCost(x.Id, x.CostCents, x.Currency), MaximumCartLines, ct))
             .ToDictionary(x => x.Id);
+        var rules = (await Repository.ListAsync<Product, ProductRules>(x => ids.Contains(x.Id), x => new ProductRules(x.Id, x.NotRefundable, x.NotExchangeable), MaximumCartLines, ct))
+            .ToDictionary(x => x.Id, x => (x.NotRefundable, x.NotExchangeable));
         foreach (var line in draft.Lines)
+        {
+            (line.NotRefundable, line.NotExchangeable) = rules.TryGetValue(line.ProductId, out var rule) ? rule : default;
             line.UnitCostCents = costs.TryGetValue(line.ProductId, out var cost) && cost.Currency == draft.Currency ? cost.CostCents : null;
+        }
         draft.LineCount = draft.Lines.Count;
         draft.UncostedLineCount = draft.Lines.Count(x => x.UnitCostCents == null);
         draft.CostCents = draft.Lines.Where(x => x.UnitCostCents != null).Aggregate(0L, (sum, x) => checked(sum + checked(x.UnitCostCents!.Value * x.Quantity)));
@@ -116,6 +121,7 @@ public sealed partial class AlphaService
     }
 
     private sealed record ProductCost(Guid Id, long? CostCents, string? Currency);
+    private sealed record ProductRules(Guid Id, bool NotRefundable, bool NotExchangeable);
 
     private static TimeZoneInfo StoreTimeZone(Location store) =>
         TimeZoneInfo.TryFindSystemTimeZoneById(store.TimeZoneId, out var zone) ? zone : TimeZoneInfo.Utc;

@@ -9,7 +9,7 @@ namespace UnifiedPOS.Infrastructure.Repositories;
 public sealed partial class AlphaRepository
 {
     public Task<List<Guid>> LoyaltyMemberIdsAsync(Guid[] customerIds, CancellationToken ct) =>
-        context.Set<LoyaltyMember>().AsNoTracking().Where(x => customerIds.Contains(x.CustomerId)).Select(x => x.CustomerId).ToListAsync(ct);
+        context.Set<LoyaltyMember>().AsNoTracking().Where(x => customerIds.Contains(x.CustomerId) && !x.Email.EndsWith(LoyaltyMember.NoEmailDomain)).Select(x => x.CustomerId).ToListAsync(ct);
 
     public async Task<DataListResponse<WarehouseStockView>> WarehouseStockAsync(Guid organizationId, string? search, Guid[]? productIds, Pagination page, CancellationToken ct)
     {

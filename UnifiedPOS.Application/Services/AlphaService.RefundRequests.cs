@@ -13,41 +13,6 @@ public sealed partial class AlphaService
     public const string ApprovedRequest = "approved";
     public const string RejectedRequest = "rejected";
 
-    public Task<ResponseMessage> RequestRefundAsync(Guid storeId, long receiptNumber, RefundRequestInput model, string key, CancellationToken ct) => MutateAsync("Alpha.RefundRequest.Create", key, new { storeId, receiptNumber, model }, async () =>
-    {
-        if (request.Role != UserRole.Cashier) throw PosException.Forbidden();
-        if (receiptNumber <= 0) throw PosException.Invalid("Receipt number must be positive.");
-        var store = await StoreScopeAsync(OrgId, storeId, false, ct);
-        var match = await Repository.FindAsync<CheckoutDraft>(x => x.OrganizationId == OrgId && x.StoreId == storeId && x.ReceiptNumber == receiptNumber && x.CompletedOn != null && x.DeletedOn == null, ct)
-            ?? throw PosException.Missing();
-        var sale = await Repository.FindDraftAsync(match.Id, ct) ?? throw PosException.Missing();
-        var refunds = await RefundsWithLinesAsync(sale.Id, ct);
-        if (refunds.Any(x => x.Kind == VoidKind)) throw PosException.Conflict("This sale was voided.");
-        if (await Repository.AnyAsync<AlphaRefundRequest>(x => x.SaleId == sale.Id && x.Status == PendingRequest, ct))
-            throw PosException.Conflict("This sale already has a refund request waiting for approval.");
-
-        if (model.Lines == null || model.Lines.Length is < 1 or > MaximumCartLines || model.Lines.Any(x => x == null) || model.Lines.Select(x => x.LineId).Distinct().Count() != model.Lines.Length)
-            throw PosException.Invalid("Request 1–100 distinct sale lines.");
-        var refunded = RefundedQuantities(refunds);
-        var lines = sale.Lines.ToDictionary(x => x.Id);
-        var requested = model.Lines.Select(input =>
-        {
-            if (!lines.TryGetValue(input.LineId, out var line)) throw PosException.Invalid("A refund line does not belong to this sale.");
-            var remaining = line.Quantity - refunded.GetValueOrDefault(line.Id);
-            if (input.Quantity < 1 || input.Quantity > remaining) throw PosException.Invalid($"Refund quantity for {line.Name} must be 1–{remaining}.");
-            return new RefundRequestLineView(line.Id, line.Name, line.Sku, input.Quantity);
-        }).ToArray();
-        if (model.Method is not (CashTender or ExternalCardTender)) throw PosException.Invalid("Refund method must be cash or card-external.");
-
-        var record = new AlphaRefundRequest { OrganizationId = sale.OrganizationId, StoreId = store.Id, SaleId = sale.Id, SaleReceiptNumber = receiptNumber,
-            RequestedById = ActorId, Currency = sale.Currency, Method = model.Method, Issue = RefundReason(model.Issue),
-            LinesJson = JsonSerializer.Serialize(requested), Status = PendingRequest };
-        Repository.Add(record);
-        Audit("Alpha.RefundRequest.Created", record.Id, store.Id);
-        var actor = await ActorAsync(ct);
-        return MapRefundRequest(new(record, store.Name, DisplayNameOf(actor), null));
-    }, ct);
-
     public async Task<ResponseMessage> RefundRequestsAsync(Guid organizationId, Guid? storeId, string? status, Pagination page, CancellationToken ct)
     {
         await OrganizationScopeAsync(organizationId, ct);

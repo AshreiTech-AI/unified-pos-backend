@@ -107,10 +107,8 @@ public interface IAlphaService
     Task<ResponseMessage> ProductDuplicatesAsync(Guid organizationId, DuplicateQuery query, CancellationToken ct);
     Task<ResponseMessage> SaleRefundsAsync(Guid saleId, CancellationToken ct);
     Task<ResponseMessage> RefundableReceiptAsync(Guid storeId, long receiptNumber, CancellationToken ct);
-    Task<ResponseMessage> RefundReceiptSaleAsync(Guid storeId, long receiptNumber, UnifiedPOS.Application.DTOs.OperationsDTO.RefundInput model, string key, CancellationToken ct);
     Task<ResponseMessage> RefundSaleAsync(Guid saleId, UnifiedPOS.Application.DTOs.OperationsDTO.RefundInput model, string key, CancellationToken ct);
     Task<ResponseMessage> VoidSaleAsync(Guid saleId, UnifiedPOS.Application.DTOs.OperationsDTO.VoidInput model, string key, CancellationToken ct);
-    Task<ResponseMessage> RequestRefundAsync(Guid storeId, long receiptNumber, UnifiedPOS.Application.DTOs.RefundRequestDTO.RefundRequestInput model, string key, CancellationToken ct);
     Task<ResponseMessage> RefundRequestsAsync(Guid organizationId, Guid? storeId, string? status, Pagination page, CancellationToken ct);
     Task<ResponseMessage> RefundListAsync(Guid organizationId, Guid? storeId, DateTime? from, DateTime? to, bool exchangesOnly, Pagination page, CancellationToken ct);
     Task<ResponseMessage> ApproveRefundRequestAsync(Guid id, UnifiedPOS.Application.DTOs.RefundRequestDTO.RefundApprovalInput model, string key, CancellationToken ct);
@@ -136,6 +134,13 @@ public interface IAlphaService
     Task<ResponseMessage> ExceptionsAsync(Guid organizationId, Insights.ExceptionQuery query, CancellationToken ct);
     Task<ResponseMessage> ExceptionsAsync(Guid organizationId, Insights.ExceptionQuery query, Pagination page, CancellationToken ct);
     Task<ResponseMessage> StoreHealthAsync(Guid storeId, CancellationToken ct);
+    Task<ResponseMessage> ReturnPolicyAsync(Guid organizationId, CancellationToken ct);
+    Task<ResponseMessage> SaveReturnPolicyAsync(Guid organizationId, UnifiedPOS.Application.DTOs.ReturnDTO.ReturnPolicyInput model, string key, CancellationToken ct);
+    Task<ResponseMessage> IssueVoucherAsync(Guid storeId, long receiptNumber, UnifiedPOS.Application.DTOs.ReturnDTO.VoucherInput model, string key, CancellationToken ct);
+    Task<ResponseMessage> VouchersAsync(Guid organizationId, Guid? storeId, Pagination page, CancellationToken ct);
+    Task<ResponseMessage> CancelVoucherAsync(Guid id, string key, CancellationToken ct);
+    Task<ResponseMessage> VoucherByCodeAsync(Guid storeId, string code, CancellationToken ct);
+    Task<ResponseMessage> RedeemVoucherAsync(Guid storeId, string code, UnifiedPOS.Application.DTOs.ReturnDTO.VoucherRedeemInput model, string key, CancellationToken ct);
     Task<ResponseMessage> CashierDashboardAsync(string period, CancellationToken ct);
     Task<ResponseMessage> ManualDiscountsAsync(Guid registerId, CancellationToken ct);
     Task<ResponseMessage> CustomersAsync(Guid organizationId, Pagination page, CancellationToken ct);

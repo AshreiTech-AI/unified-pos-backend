@@ -28,6 +28,7 @@ public interface IAlphaRepository
     Task<bool> AnyAsync<T>(Expression<Func<T, bool>> filter, CancellationToken ct) where T : Entity;
     Task<DataListResponse<TResult>> PageOrderedAsync<T, TResult>(Expression<Func<T, bool>> filter, Expression<Func<T, TResult>> select, Expression<Func<T, string>> orderBy, Pagination page, CancellationToken ct) where T : Entity;
     Task<DataListResponse<TResult>> PageAsync<T, TResult>(Expression<Func<T, bool>> filter, Expression<Func<T, TResult>> select, Pagination page, CancellationToken ct) where T : Entity;
+    Task<DataListResponse<AlphaReturnVoucher>> ReturnVouchersAsync(Guid organizationId, Guid? storeId, Pagination page, CancellationToken ct);
     void Add<T>(T entity) where T : Entity;
     void Remove<T>(T entity) where T : Entity;
     Task<List<Guid>> LoyaltyMemberIdsAsync(Guid[] customerIds, CancellationToken ct);

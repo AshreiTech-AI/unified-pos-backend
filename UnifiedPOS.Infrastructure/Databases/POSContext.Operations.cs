@@ -122,6 +122,23 @@ public partial class POSContext
         refundRequest.HasIndex(x => x.SaleId).IsUnique().HasFilter("[Status] = 'pending'");
         refundRequest.ToTable("AlphaRefundRequest", t => t.HasCheckConstraint("CK_AlphaRefundRequest_Values", "[Status] IN ('pending','approved','rejected') AND [Method] IN ('cash','card-external') AND [Revision] > 0"));
 
+        var voucher = modelBuilder.Entity<AlphaReturnVoucher>();
+        voucher.HasOne<CheckoutDraft>().WithMany().HasForeignKey(x => x.SaleId).OnDelete(DeleteBehavior.Restrict);
+        voucher.HasOne<AlphaRefund>().WithMany().HasForeignKey(x => x.RefundId).OnDelete(DeleteBehavior.Restrict);
+        voucher.Property(x => x.Code).HasMaxLength(8);
+        voucher.Property(x => x.Kind).HasMaxLength(8);
+        voucher.Property(x => x.Currency).HasMaxLength(3);
+        voucher.Property(x => x.Reason).HasMaxLength(200);
+        voucher.Property(x => x.LinesJson).HasColumnType("nvarchar(max)").HasMaxLength(-1);
+        voucher.Property(x => x.Status).HasMaxLength(9);
+        voucher.Property(x => x.Revision).IsConcurrencyToken();
+        voucher.HasIndex(x => new { x.OrganizationId, x.Code }).IsUnique();
+        voucher.HasIndex(x => new { x.OrganizationId, x.CreatedOn });
+        // One open voucher per sale, so the same items cannot be promised twice.
+        voucher.HasIndex(x => x.SaleId).IsUnique().HasFilter("[Status] = 'open'");
+        voucher.ToTable("AlphaReturnVoucher", t => t.HasCheckConstraint("CK_AlphaReturnVoucher_Values",
+            "[Kind] IN ('refund','exchange') AND [Status] IN ('open','redeemed','cancelled','expired') AND [AmountCents] >= 0 AND [Revision] > 0"));
+
         var online = modelBuilder.Entity<RegisterOnlineInterval>();
         // Heartbeat history is operational telemetry and goes with its register.
         online.HasOne<Register>().WithMany().HasForeignKey(x => x.RegisterId).OnDelete(DeleteBehavior.Cascade);
