@@ -13,7 +13,8 @@ public static class CustomerText
     public static string Points(int points) =>
         points == 1 ? "1 point" : $"{points.ToString("N0", _culture)} points";
 
-    public static string Money(long cents) => (cents / 100m).ToString("C2", _culture);
+    /// <summary>Money in the organization's currency, such as "PKR 1,250.00".</summary>
+    public static string Money(long cents, string currency) => $"{currency} {(cents / 100m).ToString("N2", _culture)}";
 
     public static string Date(DateOnly date) => date.ToString("MMM d, yyyy", _culture);
 }

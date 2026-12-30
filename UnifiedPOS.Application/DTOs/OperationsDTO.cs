@@ -39,7 +39,7 @@ public static class OperationsDTO
         [Required] public DateOnly? BusinessDate { get; set; }
         [StringLength(500)] public string Note { get; set; } = "";
     }
-    public record DayCloseTotalView(string Currency, int SalesCount, long TotalCents, long TaxCents, long CashCents, long CardCents);
+    public record DayCloseTotalView(string Currency, int SalesCount, long TotalCents, long TaxCents, long CashCents, long CardCents, long RefundCents = 0, long CashRefundCents = 0);
     public record DayCloseView(Guid Id, Guid StoreId, DateOnly BusinessDate, string TimeZoneId, DateTime WindowStartUtc, DateTime WindowEndUtc,
         Guid ClosedBy, string ClosedByName, DateTime ClosedAt, int ShiftCount, long ShiftVarianceCents, string Note, DayCloseTotalView[] Totals);
 

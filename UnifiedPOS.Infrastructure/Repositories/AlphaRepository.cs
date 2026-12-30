@@ -40,7 +40,7 @@ public sealed partial class AlphaRepository(POSContext context, LocalStoreImageS
             .Where(x => x.ShiftId != null && shiftIds.Contains(x.ShiftId.Value) && x.CompletedOn != null)
             .GroupBy(x => x.ShiftId!.Value).Select(g => new { ShiftId = g.Key, Count = g.Count(), Cash = g.Sum(x => x.PlannedCashCents) }).ToListAsync(ct);
         var refunds = await context.Set<AlphaRefund>().AsNoTracking()
-            .Where(x => x.ShiftId != null && shiftIds.Contains(x.ShiftId.Value) && x.Method == "cash")
+            .Where(x => x.ShiftId != null && shiftIds.Contains(x.ShiftId.Value) && (x.Method == "cash" || x.Method == "exchange-credit"))
             .GroupBy(x => x.ShiftId!.Value).Select(g => new { ShiftId = g.Key, Cash = g.Sum(x => x.AmountCents) }).ToDictionaryAsync(x => x.ShiftId, x => x.Cash, ct);
         var byShift = sales.ToDictionary(x => x.ShiftId);
         return shiftIds.Distinct().Where(id => byShift.ContainsKey(id) || refunds.ContainsKey(id))

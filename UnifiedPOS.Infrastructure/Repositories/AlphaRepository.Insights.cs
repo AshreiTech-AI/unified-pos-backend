@@ -151,14 +151,16 @@ public sealed partial class AlphaRepository
             scope.IncludeIdentifiers ? x.OrganizationId : null, scope.IncludeIdentifiers ? x.StoreId : null, x.Split, x.SplitTotal, x.Untendered, x.UntenderedTotal, x.Units)).ToList();
     }
 
-    // Category rows carry pre-discount, pre-tax line amounts; tax, tenders and sale-level discounts are not allocated to lines.
+    // Category rows carry what was charged for each line; tenders are not allocated to lines.
     private async Task<List<SalesBucket>> CategoryBucketsAsync(IQueryable<CheckoutDraft> sales, bool platform, CancellationToken ct)
     {
         var lines = from d in sales
                     join l in context.Set<CheckoutDraftLine>().AsNoTracking() on d.Id equals l.CheckoutDraftId
                     join p in context.Set<Product>().AsNoTracking() on l.ProductId equals p.Id
                     select new { SaleId = d.Id, d.Currency, p.CategoryId, OrganizationId = d.OrganizationId, StoreId = platform ? d.StoreId : d.OrganizationId,
-                        Amount = l.UnitPriceCents * l.Quantity, Cost = (l.UnitCostCents ?? 0) * l.Quantity, Uncosted = l.UnitCostCents == null ? 1 : 0, Units = (long)l.Quantity };
+                        // The sale's discounts and tax are shared over its lines, so categories add up to net sales.
+                        Amount = d.DiscountCents + (d.TaxMode == UnifiedPOS.Domain.Enums.TaxMode.Inclusive ? d.TotalCents : d.SubtotalCents) == 0 ? 0
+                            : (long)((decimal)(l.UnitPriceCents * l.Quantity) * d.TotalCents / (d.DiscountCents + (d.TaxMode == UnifiedPOS.Domain.Enums.TaxMode.Inclusive ? d.TotalCents : d.SubtotalCents))), Cost = (l.UnitCostCents ?? 0) * l.Quantity, Uncosted = l.UnitCostCents == null ? 1 : 0, Units = (long)l.Quantity };
         var rows = await lines.GroupBy(x => new { x.Currency, x.CategoryId, x.OrganizationId, x.StoreId }).Select(g => new SaleAggregate
         {
             Currency = g.Key.Currency, Id = g.Key.CategoryId, OrganizationId = g.Key.OrganizationId, StoreId = g.Key.StoreId,

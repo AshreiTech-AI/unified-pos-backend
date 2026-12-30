@@ -11,7 +11,7 @@ namespace UnifiedPOS.Application.Interfaces.RepositoryInterface;
 public interface IAlphaRepository
 {
     Task<DataListResponse<DiscountSummary>> DiscountDirectoryAsync(Guid organizationId, Pagination page, CancellationToken ct);
-    Task<DataListResponse<PlatformDiscountSummary>> PlatformDiscountDirectoryAsync(Pagination page, CancellationToken ct);
+    Task<DataListResponse<PlatformDiscountSummary>> PlatformDiscountDirectoryAsync(Guid? organizationId, Pagination page, CancellationToken ct);
     Task<DataListResponse<AssignmentView>> DiscountAssignmentsAsync(Guid discountId, Pagination page, CancellationToken ct);
     Task<List<DiscountConfiguration>> ExecutableDiscountsAsync(Guid organizationId, string? currency, int take, CancellationToken ct);
     Task<bool> IsDiscountExecutableAsync(Guid organizationId, Guid discountId, long revision, CancellationToken ct);

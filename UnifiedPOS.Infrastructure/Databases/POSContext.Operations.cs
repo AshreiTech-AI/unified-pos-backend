@@ -46,7 +46,7 @@ public partial class POSContext
         dayTotal.HasIndex(x => new { x.DayCloseId, x.Currency }).IsUnique();
         dayTotal.Property(x => x.Currency).HasMaxLength(3);
         dayTotal.ToTable("StoreDayCloseTotal", t => t.HasCheckConstraint("CK_StoreDayCloseTotal_Values",
-            "[SalesCount] >= 0 AND [TotalCents] >= 0 AND [TaxCents] >= 0 AND [CashCents] >= 0 AND [CardCents] >= 0"));
+            "[SalesCount] >= 0 AND [TotalCents] >= 0 AND [TaxCents] >= 0 AND [CashCents] >= 0 AND [CardCents] >= 0 AND [RefundCents] >= 0 AND [CashRefundCents] >= 0"));
 
         var counter = modelBuilder.Entity<StoreReceiptCounter>();
         counter.HasOne<Location>().WithMany().HasForeignKey(x => x.StoreId);
@@ -66,7 +66,7 @@ public partial class POSContext
         stockMovement.Property(x => x.Reason).HasMaxLength(16);
         stockMovement.Property(x => x.Note).HasMaxLength(500);
         stockMovement.ToTable("StockMovement", t => t.HasCheckConstraint("CK_StockMovement_Values",
-            "[QuantityDelta] <> 0 AND [Reason] IN ('received','damaged','count','other','transfer','sale','refund','void') AND (([Reason] = 'sale' AND [DraftId] IS NOT NULL AND [QuantityDelta] < 0) OR ([Reason] IN ('refund','void') AND [DraftId] IS NOT NULL AND [QuantityDelta] > 0) OR ([Reason] NOT IN ('sale','refund','void') AND [DraftId] IS NULL))"));
+            "[QuantityDelta] <> 0 AND [Reason] IN ('received','damaged','count','other','transfer','return','sale','refund','void') AND (([Reason] = 'sale' AND [DraftId] IS NOT NULL AND [QuantityDelta] < 0) OR ([Reason] IN ('refund','void') AND [DraftId] IS NOT NULL AND [QuantityDelta] > 0) OR ([Reason] NOT IN ('sale','refund','void') AND [DraftId] IS NULL))"));
         modelBuilder.Entity<StoreStock>().ToTable("StoreStock", t => t.HasCheckConstraint("CK_StoreStock_ReorderLevel", "[ReorderLevel] BETWEEN 0 AND 1000000"));
 
         modelBuilder.Entity<Register>().Property(x => x.ReceiptPrinter).HasMaxLength(100);
@@ -99,7 +99,7 @@ public partial class POSContext
         refund.Property(x => x.Reason).HasMaxLength(200);
         refund.HasIndex(x => x.SaleId);
         refund.HasIndex(x => new { x.OrganizationId, x.CreatedOn });
-        refund.ToTable("AlphaRefund", t => t.HasCheckConstraint("CK_AlphaRefund_Values", "[Kind] IN ('refund','void') AND [Method] IN ('cash','card-external') AND [AmountCents] >= 0 AND [TaxCents] BETWEEN 0 AND [AmountCents] AND [ReceiptNumber] > 0"));
+        refund.ToTable("AlphaRefund", t => t.HasCheckConstraint("CK_AlphaRefund_Values", "[Kind] IN ('refund','void') AND [Method] IN ('cash','card-external','exchange-credit') AND [AmountCents] >= 0 AND [TaxCents] BETWEEN 0 AND [AmountCents] AND [ReceiptNumber] > 0"));
         var refundLine = modelBuilder.Entity<AlphaRefundLine>();
         refundLine.HasOne<AlphaRefund>().WithMany(x => x.Lines).HasForeignKey(x => x.RefundId).OnDelete(DeleteBehavior.Restrict);
         refundLine.HasOne<CheckoutDraftLine>().WithMany().HasForeignKey(x => x.SaleLineId).OnDelete(DeleteBehavior.Restrict);

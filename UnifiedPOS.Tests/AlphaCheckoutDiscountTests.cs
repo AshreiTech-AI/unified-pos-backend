@@ -75,6 +75,25 @@ public partial class AlphaWorkflowTests
     }
 
     [Fact]
+    public async Task ReturningPartOfABuyTwoGetOneSaleWorksTheOfferOutAgain()
+    {
+        using var f = await Fixture.Create();
+        await ActiveDiscountAsync(f, Automatic(new BuyGet { BuyQuantity = 2, RewardQuantity = 1 }));
+        var cart = f.Input(); cart.Lines[0].Quantity = 3; cart.PlannedCashCents = 0; cart.PlannedCardCents = 0;
+        var (id, quote) = await QuotedSaveAsync(f, cart);
+        Assert.Equal(250, quote.TotalCents);
+        var sale = Assert.IsType<DraftView>((await f.Service.CompleteDraftAsync(id, await f.Context.Paid(id, 1), Key(), default)).data);
+        var manager = await SelectedManagerAsync(f);
+        var line = Assert.IsType<SaleRefundsView>((await manager.RefundableReceiptAsync(f.Store.Id, sale.ReceiptNumber!.Value, default)).data).Lines[0].LineId;
+        Task<UnifiedPOS.Application.Common.ResponseMessage> Issue(int quantity) =>
+            manager.IssueVoucherAsync(f.Store.Id, sale.ReceiptNumber!.Value, VoucherFor(line, quantity), Key(), default);
+
+        // Two items still cost what three did, so one gives nothing back; two leave one item to pay for.
+        await AssertStatus(409, () => Issue(1));
+        Assert.Equal(125L, Assert.IsType<UnifiedPOS.Application.DTOs.ReturnDTO.VoucherView>((await Issue(2)).data).AmountCents);
+    }
+
+    [Fact]
     public async Task CouponAppliesOnlyWhenMatchedAndPausingBeforeCompletionRequiresRequote()
     {
         using var f = await Fixture.Create();

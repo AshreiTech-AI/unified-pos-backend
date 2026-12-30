@@ -16,11 +16,28 @@ public sealed partial class AlphaService
     {
         await CustomerReadScopeAsync(organizationId, ct);
         var search = string.IsNullOrWhiteSpace(page.SearchString) ? null : page.SearchString.Trim();
+        if (request.Role == UserRole.Cashier) return ResponseMessage.Ok(await CustomerByPhoneAsync(organizationId, search, page, ct));
         var result = await Repository.PageAsync<Customer, CustomerView>(x => x.OrganizationId == organizationId && x.DeletedOn == null &&
             (search == null || x.Name.Contains(search) || (x.Phone != null && x.Phone.Contains(search))), x => MapCustomer(x), page, ct);
         var members = (await Repository.LoyaltyMemberIdsAsync(result.Items.Select(x => x.Id).ToArray(), ct)).ToHashSet();
         return ResponseMessage.Ok(new DataListResponse<CustomerView>(result.Items.Select(x => x with { IsLoyalty = members.Contains(x.Id) }).ToArray(), result.TotalCount, result.CurrentPage, result.PageSize));
     }
+
+    // A cashier looks up the person at the till; browsing the customer directory is for managers and administrators.
+    private async Task<DataListResponse<CustomerView>> CustomerByPhoneAsync(Guid organizationId, string? search, Pagination page, CancellationToken ct)
+    {
+        var digits = Digits(search);
+        if (digits.Length < 10) throw PosException.Invalid("Search with the customer's complete phone number.");
+        // Stored numbers are written in several ways: narrow by the last digits, then compare the number itself.
+        var tail = digits[^4..];
+        var near = await Repository.PageAsync<Customer, CustomerView>(x => x.OrganizationId == organizationId && x.DeletedOn == null && x.Phone != null && x.Phone.Contains(tail),
+            x => MapCustomer(x), new Pagination { PageSize = 100 }, ct);
+        var found = near.Items.Where(x => Digits(x.Phone) is { Length: >= 10 } stored && stored[^10..] == digits[^10..]).ToArray();
+        var members = (await Repository.LoyaltyMemberIdsAsync(found.Select(x => x.Id).ToArray(), ct)).ToHashSet();
+        return new(found.Select(x => x with { IsLoyalty = members.Contains(x.Id) }).ToArray(), found.Length, 1, page.PageSize);
+    }
+
+    private static string Digits(string? value) => new((value ?? "").Where(char.IsAsciiDigit).ToArray());
 
     public async Task<ResponseMessage> CustomerAsync(Guid id, CancellationToken ct)
     {

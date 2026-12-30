@@ -315,7 +315,7 @@ public sealed class LoyaltyRegisterService(
             // job, or earned on a back-dated import) don't count. Saved first so the query sees this sale's lots.
             await uow.SaveChangesAsync(ct);
             balance = await ledger.GetSpendablePointsAsync(customerId, ct);
-            AddSaleNotification(transaction, store, balance.Value);
+            AddSaleNotification(transaction, store, balance.Value, await CurrencyAsync(store.OrganizationId, ct));
         }
         return new SaleResult(transaction, balance, Replayed: false);
     }
@@ -460,7 +460,7 @@ public sealed class LoyaltyRegisterService(
         return new SaleResult(existing, balance, Replayed: true);
     }
 
-    private void AddSaleNotification(LoyaltyTransaction transaction, Location store, int balance)
+    private void AddSaleNotification(LoyaltyTransaction transaction, Location store, int balance, string currency)
     {
         var customerId = transaction.CustomerId!.Value;
         var data = new { transaction_id = transaction.Id, store_id = store.Id };
@@ -468,7 +468,7 @@ public sealed class LoyaltyRegisterService(
         if (transaction.PointsEarned > 0)
         {
             var used = transaction.PointsRedeemed > 0
-                ? $"You used {CustomerText.Points(transaction.PointsRedeemed)} ({CustomerText.Money(transaction.PointsValueCents)}) and earned "
+                ? $"You used {CustomerText.Points(transaction.PointsRedeemed)} ({CustomerText.Money(transaction.PointsValueCents, currency)}) and earned "
                 : "You earned ";
             notifications.Add(customerId, NotificationType.PointsEarned,
                 $"You earned {CustomerText.Points(transaction.PointsEarned)}",
@@ -478,7 +478,7 @@ public sealed class LoyaltyRegisterService(
         {
             notifications.Add(customerId, NotificationType.PointsRedeemed,
                 $"You used {CustomerText.Points(transaction.PointsRedeemed)}",
-                $"You saved {CustomerText.Money(transaction.PointsValueCents)} at {store.Name}. {balanceText}", data);
+                $"You saved {CustomerText.Money(transaction.PointsValueCents, currency)} at {store.Name}. {balanceText}", data);
         }
     }
 }

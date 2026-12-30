@@ -37,7 +37,7 @@ public class CheckoutLoyaltyTests
             cart.QuoteId = quote.QuoteId;
             cart.PlannedCashCents = quote.TotalCents;
             await Pos.SaveDraftAsync(id, cart, Key(), default);
-            return Assert.IsType<DraftView>((await Pos.CompleteDraftAsync(id, new() { ExpectedRevision = 1 }, Key(), default)).data);
+            return Assert.IsType<DraftView>((await Pos.CompleteDraftAsync(id, await H.Context.Paid(id, 1), Key(), default)).data);
         }
 
         /// <summary>An owner issues a voucher for part of a receipt and the cashier redeems it.</summary>
@@ -61,7 +61,28 @@ public class CheckoutLoyaltyTests
             var cart = Cart();
             cart.QuoteId = quote.QuoteId; cart.PlannedCashCents = quote.TotalCents; cart.ExchangeRefundId = refundId;
             await Pos.SaveDraftAsync(id, cart, Key(), default);
-            return Assert.IsType<DraftView>((await Pos.CompleteDraftAsync(id, new() { ExpectedRevision = 1 }, Key(), default)).data);
+            return Assert.IsType<DraftView>((await Pos.CompleteDraftAsync(id, await H.Context.Paid(id, 1), Key(), default)).data);
+        }
+
+        /// <summary>Like <see cref="RefundAsync"/>, but the value is put towards new items.</summary>
+        public async Task<VoucherRedemptionView> ExchangeVoucherAsync(DraftView sale, int quantity)
+        {
+            H.Context.ChangeTracker.Clear();
+            var found = Assert.IsType<SaleRefundsView>((await Owner.RefundableReceiptAsync(Store.Id, sale.ReceiptNumber!.Value, default)).data);
+            var lineId = found.Lines[0].LineId;
+            var voucher = Assert.IsType<VoucherView>((await Owner.IssueVoucherAsync(Store.Id, sale.ReceiptNumber!.Value,
+                new() { Kind = "exchange", Reason = "Wrong size", Lines = [new() { LineId = lineId, Quantity = quantity }] }, Key(), default)).data);
+            return Assert.IsType<VoucherRedemptionView>((await Pos.RedeemVoucherAsync(Store.Id, voucher.Code,
+                new() { Lines = [new() { LineId = lineId, Disposition = "restock" }] }, Key(), default)).data);
+        }
+
+        /// <summary>Saves a one-item replacement sale, as the register does before payment.</summary>
+        public async Task<DraftView> HoldExchangeAsync(Guid refundId, Guid id, int quantity)
+        {
+            var quote = Assert.IsType<QuoteView>((await Pos.QuoteDraftAsync(id, Cart(quantity: quantity), Key(), default)).data);
+            var cart = Cart(quantity: quantity);
+            cart.QuoteId = quote.QuoteId; cart.PlannedCashCents = quote.TotalCents; cart.ExchangeRefundId = refundId;
+            return Assert.IsType<DraftView>((await Pos.SaveDraftAsync(id, cart, Key(), default)).data);
         }
 
         public Task<int> BalanceAsync() => H.Context.Set<LedgerEntry>().Where(x => x.CustomerId == MemberId).SumAsync(x => x.Points);
@@ -95,6 +116,27 @@ public class CheckoutLoyaltyTests
         await h.Context.SaveChangesAsync();
         var issuer = new AlphaService(h.UnitOfWork, new TestRequestContext(owner.Id, h.Organization.Id, UserRole.Owner, ownerSession.Id), new PasswordHasher<User>(), loyalty);
         return new Till(h, new AlphaService(h.UnitOfWork, actor, new PasswordHasher<User>(), loyalty), issuer, store, register, product, member.CustomerId);
+    }
+
+    [Fact]
+    public async Task Exchange_credit_stays_with_a_held_sale_and_only_the_difference_is_paid()
+    {
+        using var till = await OpenAsync();
+        var sale = await till.SellAsync();
+        var done = await till.ExchangeVoucherAsync(sale, 1);
+        Assert.Equal((AlphaService.ExchangeCreditTender, false), (done.Refund.Method, done.Voucher.CreditUsed));
+        var id = Guid.NewGuid();
+
+        var held = await till.HoldExchangeAsync(done.Refund.Id, id, quantity: 2);
+        Assert.Equal((done.Refund.AmountCents, sale.ReceiptNumber), (held.ExchangeCreditCents, held.ExchangeReceiptNumber));
+
+        var due = held.TotalCents - held.ExchangeCreditCents;
+        var completed = Assert.IsType<DraftView>((await till.Pos.CompleteDraftAsync(id,
+            new() { ExpectedRevision = held.Revision, Tenders = [new() { Method = AlphaService.CashTender, AmountCents = due }] }, Key(), default)).data);
+
+        Assert.Equal([(AlphaService.ExchangeCreditTender, held.ExchangeCreditCents), (AlphaService.CashTender, due)],
+            completed.Tenders!.Select(x => (x.Method, x.AmountCents)));
+        Assert.Equal((completed.TotalCents, 0L), (completed.PlannedCashCents, completed.ChangeDueCents));
     }
 
     [Fact]

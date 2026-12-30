@@ -62,8 +62,8 @@ namespace UnifiedPOS.Infrastructure.Databases
             modelBuilder.Entity<CheckoutTender>().Property(x => x.Method).HasMaxLength(16);
             modelBuilder.Entity<CheckoutTender>().HasIndex(x => new { x.CheckoutDraftId, x.Sequence }).IsUnique();
             modelBuilder.Entity<CheckoutTender>().ToTable("CheckoutTender", table => table.HasCheckConstraint("CK_CheckoutTender_Values",
-                "[Method] IN ('cash','card-external') AND [Sequence] BETWEEN 0 AND 9 AND [AmountCents] BETWEEN 1 AND 10000000000 AND [ChangeCents] >= 0 AND " +
-                "(([Method] = 'cash' AND [CashReceivedCents] = [AmountCents] + [ChangeCents]) OR ([Method] = 'card-external' AND [CashReceivedCents] IS NULL AND [ChangeCents] = 0))"));
+                "[Method] IN ('cash','card-external','exchange-credit') AND [Sequence] BETWEEN 0 AND 9 AND [AmountCents] BETWEEN 1 AND 10000000000 AND [ChangeCents] >= 0 AND " +
+                "(([Method] = 'cash' AND [CashReceivedCents] = [AmountCents] + [ChangeCents]) OR ([Method] <> 'cash' AND [CashReceivedCents] IS NULL AND [ChangeCents] = 0))"));
             modelBuilder.Entity<Product>().Property(x => x.Currency).HasMaxLength(3);
             modelBuilder.Entity<Product>().Property(x => x.Revision).IsConcurrencyToken().HasDefaultValue(1L);
             modelBuilder.Entity<Product>().ToTable("Product", table => table.HasCheckConstraint("CK_Product_AlphaPrice",

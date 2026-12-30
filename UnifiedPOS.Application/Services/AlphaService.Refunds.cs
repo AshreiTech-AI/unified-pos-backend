@@ -108,18 +108,17 @@ public sealed partial class AlphaService
 
     private async Task<RefundView> RecordRefundAsync(RefundContext context, string kind, List<(CheckoutDraftLine Line, int Quantity)> requested, string reason, string method, IReadOnlyDictionary<Guid, string?> dispositions, CancellationToken ct)
     {
-        if (method is not (CashTender or ExternalCardTender)) throw PosException.Invalid("Refund method must be cash or card-external.");
+        if (method is not (CashTender or ExternalCardTender or ExchangeCreditTender)) throw PosException.Invalid("Refund method must be cash or card-external.");
         var sale = context.Sale;
         var gross = sale.Lines.Aggregate(0L, (sum, x) => checked(sum + checked(x.UnitPriceCents * x.Quantity)));
         var refundedAmount = context.Refunds.Sum(x => x.AmountCents);
         var refundedTax = context.Refunds.Sum(x => x.TaxCents);
         var completesSale = sale.Lines.All(line => context.RefundedQuantities.GetValueOrDefault(line.Id) + requested.Where(x => x.Line.Id == line.Id).Sum(x => x.Quantity) == line.Quantity);
         var part = requested.Aggregate(0L, (sum, x) => checked(sum + checked(x.Line.UnitPriceCents * x.Quantity)));
-        // Discounts and tax are returned in proportion to the refunded share of the gross; the final refund takes the remainder so totals reconcile exactly.
-        var amount = completesSale ? sale.TotalCents - refundedAmount : Proportion(sale.TotalCents, part, gross);
-        var tax = completesSale ? sale.TaxAmountCents - refundedTax : Proportion(sale.TaxAmountCents, part, gross);
+        var amount = await RefundAmountAsync(sale, context.Refunds, context.RefundedQuantities, requested, ct);
+        var tax = completesSale ? sale.TaxAmountCents - refundedTax : Math.Min(Proportion(sale.TaxAmountCents, amount, sale.TotalCents), sale.TaxAmountCents - refundedTax);
         // A sale paid fully with points has no money to give back, only points.
-        if (amount < 0 || (amount == 0 && sale.PointsRedeemed == 0)) throw PosException.Conflict("Nothing remains to refund on these lines.");
+        if (amount < 0 || (amount == 0 && sale.PointsRedeemed == 0)) throw PosException.Conflict(NothingToRefund);
         var refundedGross = sale.Lines.Aggregate(0L, (sum, x) => checked(sum + checked(x.UnitPriceCents * context.RefundedQuantities.GetValueOrDefault(x.Id))));
 
         var counter = await Repository.FindAsync<StoreReceiptCounter>(x => x.StoreId == sale.StoreId, ct);
@@ -146,6 +145,40 @@ public sealed partial class AlphaService
         await PostReturnStockAsync(sale, kind, requested, dispositions, ct);
         Audit(kind == VoidKind ? "Alpha.Sale.Voided" : "Alpha.Sale.Refunded", refund.Id, sale.StoreId);
         return MapRefund(refund);
+    }
+
+    private const string NothingToRefund = "Nothing is refunded for these items: with the offer applied, what the customer keeps still costs what was paid.";
+
+    // Discounts and tax are returned in proportion to the returned share, except a buy-and-get offer, which is worked out
+    // again on what the customer keeps. The final refund takes the remainder so totals reconcile exactly.
+    private async Task<long> RefundAmountAsync(CheckoutDraft sale, List<AlphaRefund> refunds, Dictionary<Guid, int> refunded, List<(CheckoutDraftLine Line, int Quantity)> requested, CancellationToken ct)
+    {
+        var refundedAmount = refunds.Sum(x => x.AmountCents);
+        var kept = sale.Lines.Select(line => (Line: line, Quantity: line.Quantity - refunded.GetValueOrDefault(line.Id) - requested.Where(x => x.Line.Id == line.Id).Sum(x => x.Quantity))).ToList();
+        if (kept.All(x => x.Quantity == 0)) return sale.TotalCents - refundedAmount;
+        var gross = sale.Lines.Sum(x => checked(x.UnitPriceCents * x.Quantity));
+        var part = requested.Sum(x => checked(x.Line.UnitPriceCents * x.Quantity));
+        foreach (var applied in sale.Discounts)
+        {
+            if (applied.DiscountId is not Guid id) continue;
+            var version = await Repository.FindAsync<DiscountConfigurationVersion>(x => x.DiscountId == id && x.Revision == applied.DiscountRevision, ct);
+            if (version == null) continue;
+            var offer = ReadDiscountConfiguration(version.ConfigurationJson);
+            if (offer.Benefit is not Application.DTOs.DiscountDTO.BuyGet) continue;
+
+            var productIds = kept.Select(x => x.Line.ProductId).ToArray();
+            var categories = (await Repository.ListAsync<Product, ProductCategory>(x => productIds.Contains(x.Id), x => new ProductCategory(x.Id, x.CategoryId), MaximumCartLines, ct))
+                .ToDictionary(x => x.Id, x => x.CategoryId);
+            var cart = kept.Where(x => x.Quantity > 0)
+                .Select(x => new DiscountEngine.CartLine(x.Line.ProductId, categories.GetValueOrDefault(x.Line.ProductId), x.Quantity, x.Line.UnitPriceCents)).ToArray();
+            var keptGross = cart.Sum(x => x.TotalCents);
+            // Keeping fewer items can never earn more than the offer gave.
+            var saving = Math.Min(applied.AmountCents, DiscountEngine.Saving(offer, cart, new HashSet<Guid>()));
+            var keptNet = Math.Max(0, keptGross - saving - Proportion(sale.DiscountCents - applied.AmountCents, keptGross, gross));
+            var total = sale.TotalCents - Proportion(sale.TotalCents, keptNet, gross - sale.DiscountCents);
+            return Math.Clamp(total - refundedAmount, 0, sale.TotalCents - refundedAmount);
+        }
+        return Proportion(sale.TotalCents, part, gross);
     }
 
     private sealed record ProductCategory(Guid Id, Guid CategoryId);

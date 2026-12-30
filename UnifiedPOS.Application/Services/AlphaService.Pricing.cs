@@ -119,7 +119,7 @@ public sealed partial class AlphaService
         (await Repository.PageAsync<StoreProductPrice, StorePrice>(x => x.StoreId == storeId && productIds.Contains(x.ProductId) && x.PriceCents != null,
             x => new StorePrice(x.ProductId, x.PriceCents!.Value, x.Currency), new Pagination { PageSize = MaximumCartLines }, ct)).Items.ToDictionary(x => x.ProductId);
 
-    // Resolves each line against the server price (store override, else catalog). An entered price that differs is a flagged override.
+    // Resolves each line against the server price (store price, else catalog).
     private async Task<PricedLine[]> PriceLinesAsync(QuoteInput model, Location store, CancellationToken ct)
     {
         ValidateLines(model);
@@ -133,14 +133,11 @@ public sealed partial class AlphaService
             if (storePrices.TryGetValue(product.Id, out var storePrice)) { serverPrice = storePrice.PriceCents; serverCurrency = storePrice.Currency; }
             if (serverPrice.HasValue && serverCurrency != model.Currency)
                 throw PosException.Invalid($"Product {product.Sku} is priced in {serverCurrency}; amounts are never mixed across currencies.");
-            if (!input.UnitPriceCents.HasValue || input.UnitPriceCents == serverPrice)
-            {
-                if (!serverPrice.HasValue) throw PosException.Invalid($"Product {product.Sku} has no price. Enter a price with an override reason.");
-                return new PricedLine(product, input.Quantity, serverPrice.Value, serverPrice, CatalogPriceSource, null);
-            }
-            var reason = input.PriceOverrideReason?.Trim();
-            if (string.IsNullOrEmpty(reason)) throw PosException.Invalid($"A reason is required to override the price of {product.Sku}.");
-            return new PricedLine(product, input.Quantity, input.UnitPriceCents.Value, serverPrice, OverridePriceSource, reason);
+            if (!serverPrice.HasValue) throw PosException.Invalid($"Product {product.Sku} has no price. Ask a manager to set it.");
+            // The register charges the catalog price; an entered price is only accepted when it matches.
+            if (input.UnitPriceCents.HasValue && input.UnitPriceCents != serverPrice)
+                throw PosException.Invalid($"The price of {product.Sku} has changed or cannot be edited. Remove it and add it again.");
+            return new PricedLine(product, input.Quantity, serverPrice.Value, serverPrice, CatalogPriceSource, null);
         }).ToArray();
     }
 }

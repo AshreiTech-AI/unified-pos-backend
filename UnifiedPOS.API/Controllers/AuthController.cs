@@ -12,6 +12,6 @@ namespace UnifiedPOS.API.Controllers;
 public sealed class AuthController(IAuthService service, LoyaltyCustomerLogin customerLogin) : ControllerBase
 {
     [AllowAnonymous, EnableRateLimiting("authentication"), HttpPost("login")] public Task<ResponseMessage> Login(LoginRequest model, CancellationToken ct) => model.IsCustomer ? customerLogin.LoginAsync(model, ct) : service.LoginAsync(model, ct);
-    [AllowAnonymous, EnableRateLimiting("authentication"), HttpPost("refresh")] public Task<ResponseMessage> Refresh(RefreshRequest model, CancellationToken ct) => service.RefreshAsync(model, ct);
+    [AllowAnonymous, EnableRateLimiting("refresh"), HttpPost("refresh")] public Task<ResponseMessage> Refresh(RefreshRequest model, CancellationToken ct) => service.RefreshAsync(model, ct);
     [Authorize, HttpPost("logout")] public Task<ResponseMessage> Logout(CancellationToken ct) => service.LogoutAsync(ct);
 }

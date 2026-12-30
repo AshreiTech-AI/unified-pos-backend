@@ -322,6 +322,8 @@ public class LoyaltyJobsAndRafflesTests
     {
         var s = await SetupAsync();
         using var _ = s.H;
+        s.H.Context.Add(new ProgramSetting { OrganizationId = s.H.Organization.Id, Key = SettingKeys.Timezone, Value = "\"America/Chicago\"" });
+        await s.H.Context.SaveChangesAsync();
         await s.SellAsync("R-1");
         var scheduler = s.H.Scheduler();
 

@@ -5,7 +5,8 @@ namespace UnifiedPOS.Tests.Loyalty;
 
 internal static class TestData
 {
-    public static ProgramSettingsSnapshot Defaults => ProgramSettingsSnapshot.Defaults;
+    // The rule tests are written against Chicago clock times.
+    public static ProgramSettingsSnapshot Defaults => ProgramSettingsSnapshot.Defaults with { TimeZoneId = "America/Chicago" };
 
     public static TimeZoneInfo Chicago => TimeZoneInfo.FindSystemTimeZoneById("America/Chicago");
 

@@ -91,10 +91,10 @@ public partial class AlphaWorkflowTests
         Assert.Equal(subtotal, saved.SubtotalCents); Assert.Equal(tax, saved.TaxAmountCents);
         Assert.Equal(1800, saved.TaxRateBasisPoints); Assert.True(saved.TaxEnabled); Assert.Null(saved.CompletedAt);
         var completeKey = Key();
-        await f.Service.CompleteDraftAsync(id, new() { ExpectedRevision = saved.Revision }, completeKey, default);
+        await f.Service.CompleteDraftAsync(id, await f.Context.Paid(id, saved.Revision), completeKey, default);
         await SetTax(f, true, 1000, TaxMode.Exclusive);
-        await f.Service.CompleteDraftAsync(id, new() { ExpectedRevision = saved.Revision }, completeKey, default);
-        var completed = Assert.IsType<DraftView>((await f.Service.CompleteDraftAsync(id, new() { ExpectedRevision = saved.Revision }, Key(), default)).data);
+        await f.Service.CompleteDraftAsync(id, await f.Context.Paid(id, saved.Revision), completeKey, default);
+        var completed = Assert.IsType<DraftView>((await f.Service.CompleteDraftAsync(id, await f.Context.Paid(id, saved.Revision), Key(), default)).data);
         Assert.Equal(total, completed.TotalCents); Assert.Equal(tax, completed.TaxAmountCents); Assert.Equal(1800, completed.TaxRateBasisPoints);
         var listed = Assert.IsType<DataListResponse<DraftView>>((await f.Service.DraftsAsync(f.Actor.OrganizationId, null, true, new(), default)).data);
         Assert.Equal(tax, Assert.Single(listed.Items).TaxAmountCents);
@@ -129,7 +129,7 @@ public partial class AlphaWorkflowTests
         input.PlannedCashCents = 295; input.PlannedCardCents = 0;
         var saved = Assert.IsType<DraftView>((await f.Service.SaveDraftAsync(id, input, Key(), default)).data);
         await AssertStatus(409, () => f.Service.SaveDraftAsync(id, input, Key(), default));
-        await f.Service.CompleteDraftAsync(id, new() { ExpectedRevision = saved.Revision }, Key(), default);
+        await f.Service.CompleteDraftAsync(id, await f.Context.Paid(id, saved.Revision), Key(), default);
     }
 
     [Fact]
@@ -145,9 +145,9 @@ public partial class AlphaWorkflowTests
         // A PKR catalog price can never be charged in another currency.
         input.Currency = "USD";
         await AssertStatus(400, () => f.Service.SaveDraftAsync(id, input, Key(), default));
-        input.Currency = "PKR"; input.Lines[0].UnitPriceCents++; input.Lines[0].PriceOverrideReason = "Damaged packaging";
+        input.Currency = "PKR"; input.Lines[0].Quantity++;
         await AssertStatus(409, () => f.Service.SaveDraftAsync(id, input, Key(), default));
-        input.Lines[0].UnitPriceCents--; input.Lines[0].PriceOverrideReason = null;
+        input.Lines[0].Quantity--;
         await AssertStatus(409, () => f.Service.SaveDraftAsync(Guid.NewGuid(), input, Key(), default));
         // Expiration is simulated by inserting an already expired immutable quote.
         f.Context.Add(new CheckoutQuote { Id = Guid.NewGuid(), DraftId = id, CashierId = f.Actor.Id, RegisterId = f.Register.Id,
@@ -227,7 +227,7 @@ public partial class AlphaWorkflowTests
         Assert.False(fresh.TaxEnabled); Assert.Equal(0, fresh.TaxAmountCents); Assert.Equal(250, fresh.TotalCents);
         input.QuoteId = fresh.QuoteId;
         var saved = Assert.IsType<DraftView>((await f.Service.SaveDraftAsync(id, input, Key(), default)).data);
-        await f.Service.CompleteDraftAsync(id, new() { ExpectedRevision = saved.Revision }, Key(), default);
+        await f.Service.CompleteDraftAsync(id, await f.Context.Paid(id, saved.Revision), Key(), default);
     }
 
     [Fact]
@@ -314,8 +314,8 @@ public partial class AlphaWorkflowTests
             input.QuoteId = reviewed.QuoteId; input.PlannedCashCents = reviewed.TotalCents;
             saved = Assert.IsType<DraftView>((await f.Service.SaveDraftAsync(id, input, Key(), default)).data);
             var key = Key();
-            await f.Service.CompleteDraftAsync(id, new() { ExpectedRevision = saved.Revision }, key, default);
-            await f.Service.CompleteDraftAsync(id, new() { ExpectedRevision = saved.Revision }, key, default);
+            await f.Service.CompleteDraftAsync(id, await f.Context.Paid(id, saved.Revision), key, default);
+            await f.Service.CompleteDraftAsync(id, await f.Context.Paid(id, saved.Revision), key, default);
             f.Context.ChangeTracker.Clear();
             var complete = await f.Context.Set<CheckoutDraft>().SingleAsync();
             Assert.Equal(reviewed.TaxAmountCents, complete.TaxAmountCents); Assert.Equal(reviewed.TotalCents, complete.TotalCents);

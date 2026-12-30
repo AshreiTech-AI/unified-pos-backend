@@ -10,7 +10,7 @@ public class ProgramSettingsSnapshotTests
     // The defaults table in docs/02-business-rules.md, as stored JSON.
     public static TheoryData<string, string> DocumentedDefaults => new()
     {
-        { "program.timezone", "\"America/Chicago\"" },
+        { "program.timezone", "\"Asia/Karachi\"" },
         { "earn.points_per_dollar", "1" },
         { "earn.include_tax", "false" },
         { "redeem.points_per_dollar", "100" },
@@ -48,7 +48,7 @@ public class ProgramSettingsSnapshotTests
     public void Defaults_are_valid()
     {
         ProgramSettingsSnapshot.Defaults.Validate().Should().BeEmpty();
-        ProgramSettingsSnapshot.Defaults.TimeZone.Id.Should().Be("America/Chicago");
+        ProgramSettingsSnapshot.Defaults.TimeZone.Id.Should().Be("Asia/Karachi");
     }
 
     [Fact]

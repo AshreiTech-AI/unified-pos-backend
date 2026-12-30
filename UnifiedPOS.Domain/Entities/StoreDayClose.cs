@@ -26,4 +26,7 @@ public class StoreDayCloseTotal : Entity
     public long TaxCents { get; set; }
     public long CashCents { get; set; }
     public long CardCents { get; set; }
+    public long RefundCents { get; set; }
+    /// <summary>Money handed back from the drawer (cash refunds, including exchange credit).</summary>
+    public long CashRefundCents { get; set; }
 }

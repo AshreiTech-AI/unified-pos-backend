@@ -80,11 +80,8 @@ public sealed partial class AlphaService
                 throw PosException.Conflict($"Not {(model.Kind == RefundVoucher ? "refundable" : "exchangeable")}: {string.Join(", ", barred)}. It needs an exception.");
         }
 
-        var gross = sale.Lines.Sum(x => x.UnitPriceCents * x.Quantity);
-        var part = requested.Sum(x => x.Line.UnitPriceCents * x.Quantity);
-        var completesSale = sale.Lines.All(line => refunded.GetValueOrDefault(line.Id) + requested.Where(x => x.Line.Id == line.Id).Sum(x => x.Quantity) == line.Quantity);
-        var amount = completesSale ? sale.TotalCents - refunds.Sum(x => x.AmountCents) : Proportion(sale.TotalCents, part, gross);
-        if (amount < 0 || (amount == 0 && sale.PointsRedeemed == 0)) throw PosException.Conflict("Nothing remains to return on these lines.");
+        var amount = await RefundAmountAsync(sale, refunds, refunded, requested, ct);
+        if (amount < 0 || (amount == 0 && sale.PointsRedeemed == 0)) throw PosException.Conflict(NothingToRefund);
 
         string code;
         do code = RandomNumberGenerator.GetInt32(10_000_000, 100_000_000).ToString();
@@ -152,7 +149,8 @@ public sealed partial class AlphaService
             return (Line: line, x.Quantity);
         }).ToList();
         var dispositions = (model.Lines ?? []).Where(x => x != null).GroupBy(x => x.LineId).ToDictionary(x => x.Key, x => x.First().Disposition);
-        var refund = await RecordRefundAsync(new(sale, store, refunds, refunded), RefundKind, requested, voucher.Reason, CashTender, dispositions, ct);
+        var refund = await RecordRefundAsync(new(sale, store, refunds, refunded), RefundKind, requested, voucher.Reason,
+            voucher.Kind == ExchangeVoucher ? ExchangeCreditTender : CashTender, dispositions, ct);
         Close(voucher, RedeemedStatus);
         voucher.RedeemedById = ActorId;
         voucher.RedeemedOn = DateTime.UtcNow;
@@ -196,9 +194,10 @@ public sealed partial class AlphaService
         var store = await Repository.FindAsync<Location>(s => s.Id == x.StoreId, ct) ?? throw PosException.Missing();
         async Task<string?> NameAsync(Guid? id) =>
             id is Guid user && await uow.UserRepository.FindUserAsync(u => u.Id == user, ct, false) is { } found ? DisplayNameOf(found) : null;
+        var creditUsed = x.RefundId is Guid refundId && await Repository.AnyAsync<CheckoutDraft>(s => s.ExchangeRefundId == refundId && s.CompletedOn != null, ct);
         var status = x.Status == OpenStatus && x.ExpiresOn <= DateTime.UtcNow ? ExpiredStatus : x.Status;
         return new(x.Id, x.StoreId, store.Name, x.SaleId, x.SaleReceiptNumber, x.Code, x.Kind, x.Currency, x.AmountCents, VoucherLines(x), x.Reason,
-            x.IsException, status, x.ExpiresOn, x.CreatedOn, await NameAsync(x.IssuedById) ?? "", await NameAsync(x.RedeemedById), x.RedeemedOn, x.RefundId);
+            x.IsException, status, x.ExpiresOn, x.CreatedOn, await NameAsync(x.IssuedById) ?? "", await NameAsync(x.RedeemedById), x.RedeemedOn, x.RefundId, creditUsed);
     }
 
     private static VoucherLineView[] VoucherLines(AlphaReturnVoucher voucher) => JsonSerializer.Deserialize<VoucherLineView[]>(voucher.LinesJson) ?? [];

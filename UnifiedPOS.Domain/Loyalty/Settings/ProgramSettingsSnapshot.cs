@@ -28,8 +28,8 @@ public sealed record ProgramSettingsSnapshot
 
     public static ProgramSettingsSnapshot Defaults { get; } = new();
 
-    /// <summary>IANA id, e.g. <c>America/Chicago</c>.</summary>
-    public string TimeZoneId { get; init; } = "America/Chicago";
+    /// <summary>IANA id, e.g. <c>Asia/Karachi</c>.</summary>
+    public string TimeZoneId { get; init; } = "Asia/Karachi";
 
     public int EarnPointsPerDollar { get; init; } = 1;
     public bool EarnIncludeTax { get; init; }

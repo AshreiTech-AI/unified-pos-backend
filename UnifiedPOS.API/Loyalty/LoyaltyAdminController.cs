@@ -3,22 +3,20 @@ using Microsoft.AspNetCore.Mvc;
 using UnifiedPOS.API.Loyalty.Contracts;
 using UnifiedPOS.Application.Interfaces.ServiceInterface;
 using UnifiedPOS.Application.LoyaltyProgram;
-using UnifiedPOS.Domain.Loyalty.Entities;
 
 namespace UnifiedPOS.API.Loyalty;
 
 /// <summary>
 /// Program administration for staff. Platform admins work on any organization by sending <c>X-Organization-Id</c>, with
-/// the same rights as its owners and admins. Managers see customers and reports and log refunds for their own store; settings,
-/// store profiles, adjustments, refund decisions and the ledger check are for owners and admins.
+/// the same rights as its owners and admins. Managers see customers and reports for their own store; settings,
+/// store profiles, adjustments and the ledger check are for owners and admins.
 /// </summary>
 [LoyaltyApi, ApiController, Produces("application/json")]
 [Authorize(Roles = StaffRoles)]
 [Route(LoyaltyApiAttribute.RoutePrefix + "/admin")]
 public sealed class LoyaltyAdminController(
     ILoyaltyProgramAdminService program,
-    ILoyaltyCustomerAdminService customers,
-    ILoyaltyRefundService refunds) : ControllerBase
+    ILoyaltyCustomerAdminService customers) : ControllerBase
 {
     public const string StaffRoles = "Owner,Admin,Manager,PlatformAdmin";
     public const string AdminRoles = "Owner,Admin,PlatformAdmin";
@@ -71,30 +69,6 @@ public sealed class LoyaltyAdminController(
         var result = await customers.AdjustAsync(id, request.Points, request.Reason, ct);
         return new AdjustmentResponse(result.Points, result.BalanceBefore, result.BalanceAfter);
     }
-
-    /// <summary>Refund exceptions, newest first. Managers see their own store's.</summary>
-    [HttpGet("refund-exceptions")]
-    public async Task<IReadOnlyList<RefundExceptionResponse>> ListRefunds(
-        [FromQuery] RefundExceptionStatus? status, [FromQuery(Name = "store_id")] Guid? storeId, CancellationToken ct) =>
-        (await refunds.ListAsync(status, storeId, ct)).Select(r => r.ToResponse()).ToList();
-
-    /// <summary>Logs a refund on a member sale with suggested point changes (BR-V02, BR-V03).</summary>
-    [HttpPost("refund-exceptions")]
-    [ProducesResponseType<RefundExceptionResponse>(StatusCodes.Status201Created)]
-    public async Task<ActionResult<RefundExceptionResponse>> LogRefund(LogRefundRequest request, CancellationToken ct) =>
-        StatusCode(StatusCodes.Status201Created,
-            (await refunds.LogAsync(request.TransactionId, request.RefundCents, request.Note, ct)).ToResponse());
-
-    /// <summary>Applies the point changes, with optional overrides (BR-V03 to BR-V05).</summary>
-    [HttpPost("refund-exceptions/{id:guid}/approve"), Authorize(Roles = AdminRoles)]
-    public async Task<RefundExceptionResponse> ApproveRefund(
-        Guid id, [FromBody(EmptyBodyBehavior = Microsoft.AspNetCore.Mvc.ModelBinding.EmptyBodyBehavior.Allow)] ApproveRefundRequest? request,
-        CancellationToken ct) =>
-        (await refunds.ApproveAsync(id, request?.ReversePoints, request?.RestorePoints, ct)).ToResponse();
-
-    [HttpPost("refund-exceptions/{id:guid}/reject"), Authorize(Roles = AdminRoles)]
-    public async Task<RefundExceptionResponse> RejectRefund(Guid id, CancellationToken ct) =>
-        (await refunds.RejectAsync(id, ct)).ToResponse();
 
     /// <summary>
     /// Checks the ledger invariants for every customer: each lot holds the sum of its entries, only active lots hold

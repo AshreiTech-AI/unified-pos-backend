@@ -44,8 +44,9 @@ public partial class AlphaWorkflowTests
         var exact = Assert.IsType<DraftView>((await f.Service.CompleteDraftAsync(await SavedDraftAsync(f), Tenders(new TenderInput { Method = AlphaService.CashTender, AmountCents = 250 }), Key(), default)).data);
         Assert.Equal((0L, 250L), (exact.ChangeDueCents, exact.Tenders![0].CashReceivedCents!.Value));
 
-        var legacy = Assert.IsType<DraftView>((await f.Service.CompleteDraftAsync(await SavedDraftAsync(f), new() { ExpectedRevision = 1 }, Key(), default)).data);
-        Assert.Equal((AlphaService.NotProcessedPaymentStatus, 0), (legacy.PaymentStatus, legacy.Tenders!.Length));
+        // A sale with something to pay cannot be completed without saying how it was paid.
+        var unpaid = await SavedDraftAsync(f);
+        await AssertStatus(400, () => f.Service.CompleteDraftAsync(unpaid, new() { ExpectedRevision = 1 }, Key(), default));
     }
 
     public static TheoryData<TenderInput[]> InvalidTenders => new()

@@ -39,21 +39,6 @@ public sealed class LoyaltyPosController(ILoyaltyRegisterService register) : Con
     public async Task<QuoteResponse> Quote(QuoteRequest request, CancellationToken ct) =>
         (await register.QuoteAsync(SaleChecks.ToInput(request), ct)).ToResponse();
 
-    /// <summary>
-    /// Records the sale: redemption and earned points in one DB transaction (BR-E07). Replaying the same
-    /// <c>pos_ref</c> returns the original sale with 200; a different sale under that reference is DUPLICATE_TRANSACTION.
-    /// </summary>
-    [HttpPost("transactions")]
-    [ProducesResponseType<SaleResponse>(StatusCodes.Status201Created)]
-    [ProducesResponseType<SaleResponse>(StatusCodes.Status200OK)]
-    public async Task<ActionResult<SaleResponse>> Commit(CommitSaleRequest request, CancellationToken ct)
-    {
-        var result = await register.CommitAsync(
-            new CommitSaleInput(SaleChecks.ToInput(request), request.PosRef.Trim(), TransactionSource.Realtime), ct);
-        var response = result.ToResponse();
-        return result.Replayed ? Ok(response) : StatusCode(StatusCodes.Status201Created, response);
-    }
-
     /// <summary>Voids a sale: redeemed points come back, earned points are taken back (BR-V01).</summary>
     [HttpPost("transactions/{id:guid}/void")]
     public async Task<VoidResponse> Void(Guid id, CancellationToken ct) =>

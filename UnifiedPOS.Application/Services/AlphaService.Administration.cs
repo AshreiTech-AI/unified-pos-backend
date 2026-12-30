@@ -136,7 +136,10 @@ public sealed partial class AlphaService
         if (string.IsNullOrWhiteSpace(model.Name)) throw PosException.Invalid("Register name is required.");
         var register = id.HasValue ? await Repository.FindAsync<Register>(x => x.Id == id && x.LocationId == storeId, ct) ?? throw PosException.Missing() : new Register { LocationId = storeId };
         if (!model.IsActive && await uow.RegisterRepository.AnyShiftsAsync(x => x.RegisterId == register.Id && x.ClosedOn == null, ct)) throw PosException.Conflict("Close the active shift before disabling a register.");
-        register.Name = model.Name.Trim(); register.IsActive = model.IsActive;
+        var name = model.Name.Trim();
+        if (await Repository.AnyAsync<Register>(x => x.LocationId == storeId && x.Id != register.Id && x.Name == name, ct))
+            throw PosException.Conflict("This store already has a register with that name.");
+        register.Name = name; register.IsActive = model.IsActive;
         if (!id.HasValue) Repository.Add(register);
         AuditOrganization(store.OrganizationId, "Alpha.Register.Saved", register.Id, storeId);
         return MapRegister(register);
@@ -211,6 +214,7 @@ public sealed partial class AlphaService
         await OrganizationScopeAsync(organizationId, ct);
         AccountMutationRole(model.Role);
         if (model.Role == UserRole.Cashier && model.StoreIds.Length != 1) throw PosException.Invalid("New cashiers require exactly one store.");
+        if (model.Role == UserRole.Manager && model.StoreIds.Length == 0) throw PosException.Invalid("New store administrators require at least one store.");
         await ValidateAssignmentsAsync(organizationId, model.Role, model.StoreIds, model.RegisterIds, ct);
         if (string.IsNullOrWhiteSpace(model.UserName)) throw PosException.Invalid("User name is required.");
         var normalized = model.UserName.Trim().ToUpperInvariant();

@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.OpenApi;
 using Microsoft.OpenApi;
 using System.Text;
 using System.Threading.RateLimiting;
+using System.Net;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
@@ -57,22 +58,25 @@ builder.Services.AddCors(options => options.AddPolicy("Frontend", policy =>
     var origins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
     if (origins.Length > 0) policy.WithOrigins(origins).AllowAnyHeader().AllowAnyMethod();
 }));
+// The web app calls this API from one server address. It names the visitor in X-Client-IP, which is believed only
+// from the addresses listed in RateLimiting:TrustedProxies, so one visitor cannot use up everyone's sign-ins.
+var trustedProxies = (builder.Configuration.GetSection("RateLimiting:TrustedProxies").Get<string[]>() ?? ["127.0.0.1", "::1"])
+    .Select(IPAddress.Parse).ToHashSet();
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-    // The web app calls this API from one server address, so signed-in traffic is counted per user.
     options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
         RateLimitPartition.GetFixedWindowLimiter(
-            context.User.FindFirst(JwtClaims.UserId)?.Value
-                ?? context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            context.User.FindFirst(JwtClaims.UserId)?.Value ?? ClientKey.Of(context, trustedProxies),
             _ => new FixedWindowRateLimiterOptions { PermitLimit = 600, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
-    // Shared by everyone signing in through the web app. Guessing one password is stopped by the account lockout.
-    options.AddFixedWindowLimiter("authentication", limiter =>
-    {
-        limiter.PermitLimit = 60;
-        limiter.Window = TimeSpan.FromMinutes(1);
-        limiter.QueueLimit = 0;
-    });
+    // Guessing one password is also stopped by the account lockout.
+    options.AddPolicy("authentication", context => RateLimitPartition.GetFixedWindowLimiter(
+        ClientKey.Of(context, trustedProxies),
+        key => new FixedWindowRateLimiterOptions { PermitLimit = key.StartsWith(ClientKey.Visitor, StringComparison.Ordinal) ? 30 : 60, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+    // Signed-in people renew their session here, so failed sign-ins never count against it.
+    options.AddPolicy("refresh", context => RateLimitPartition.GetFixedWindowLimiter(
+        ClientKey.Of(context, trustedProxies),
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 600, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
 });
 builder.Services.AddApplicationLayer();
 builder.Services.AddInfrastructureLayer(builder.Configuration);

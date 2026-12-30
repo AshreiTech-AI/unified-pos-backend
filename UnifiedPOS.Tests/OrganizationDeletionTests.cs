@@ -34,7 +34,7 @@ public partial class AlphaWorkflowTests
             var draftId = Guid.NewGuid();
             await f.Service.SaveDraftAsync(draftId, f.Input(), Key(), default);
             var draft = await f.Context.Set<CheckoutDraft>().SingleAsync(x => x.Id == draftId);
-            await f.Service.CompleteDraftAsync(draftId, new() { ExpectedRevision = draft.Revision }, Key(), default);
+            await f.Service.CompleteDraftAsync(draftId, await f.Context.Paid(draftId, draft.Revision), Key(), default);
             var key = Key();
             await service.DeleteRecordAsync("organization", f.Actor.OrganizationId, key, default);
             await service.DeleteRecordAsync("organization", f.Actor.OrganizationId, key, default);

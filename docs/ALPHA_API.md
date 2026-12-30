@@ -1,5 +1,19 @@
 # Alpha API contract
 
+## Audit fixes (2026-12-30)
+
+These rules supersede anything older in this document.
+
+- **Price:** quotes and drafts always charge the server price. A different `unitPriceCents` or an unpriced product returns 400; there is no price override.
+- **Tenders:** completion requires `tenders` whenever something is owed. When exchange credit covers the whole sale, send none.
+- **Exchange credit:** a redeemed exchange voucher is held on the draft (`exchangeRefundId`, `exchangeCreditCents`, `exchangeReceiptNumber`). Tenders cover only the difference, the server records an `exchange-credit` tender itself, and unused credit is added to the change. Vouchers report `creditUsed`.
+- **Returns under an offer:** a buy-and-get offer is worked out again on the items the customer keeps. A return worth nothing is refused.
+- **Day close:** totals include `refundCents` and `cashRefundCents` (every refund not paid to a card).
+- **Customers:** a cashier finds a customer only by the whole phone number (at least 10 digits).
+- **Sign-in limits:** the web server names each visitor in `X-Client-IP`. The API accepts it only from `RateLimiting:TrustedProxies` (default `127.0.0.1`, `::1`); set this to the web server's address when deployed. The web app must sit behind a proxy that sets `x-real-ip` or appends to `x-forwarded-for`.
+- **Secrets:** `Jwt:Key` and the bootstrap owner password have no defaults. Set `Jwt__Key` (user secrets locally) before starting the API.
+- **Removed:** `POST loyalty/pos/transactions` and the loyalty refund-exception endpoints.
+
 ## Catalog, warehouse and stock posting (2026-12-29)
 
 All routes are under `/api/v1/alpha` and require `Idempotency-Key` for mutations. Schemas are in `openapi.json`.
@@ -41,7 +55,7 @@ Every POST/PUT/DELETE alpha request requires `Idempotency-Key: <nonempty UUID>`.
 | Cashier=3 | cashier | One permitted store, current assigned registers, own drafts/local sales |
 | PlatformAdmin=4 | platform-admin | Cross-organization administrative/catalog management and inspection; no cashier, inventory or financial mutations |
 
-Enums retain existing numeric JSON encoding. JWT role claims/token response consumers must accept PlatformAdmin as well. Platform is not an Owner alias. Existing Owners are not promoted automatically. To provision an initial platform account, use the existing secure bootstrap settings with `Bootstrap:Role=PlatformAdmin`, a separately named administrative home organization, a globally unique username and password. A missing PlatformAdmin seed defaults to the requested password `Test4321#` when no Bootstrap:OwnerPassword is configured; an explicit configured password overrides the default. Other bootstrap roles require an explicitly configured password. Existing accounts with a different role cause bootstrap to stop; bootstrap never changes their role/password. Disable bootstrap after initial provisioning. Bootstrap uses the shared 9–128 character creation policy in all environments. The legacy AllowDevelopmentShortPassword flag no longer changes validation; production still requires explicit AllowProduction opt-in.
+Enums retain existing numeric JSON encoding. JWT role claims/token response consumers must accept PlatformAdmin as well. Platform is not an Owner alias. Existing Owners are not promoted automatically. To provision an initial platform account, use the existing secure bootstrap settings with `Bootstrap:Role=PlatformAdmin`, a separately named administrative home organization, a globally unique username and password. A PlatformAdmin seed needs an explicit Bootstrap:OwnerPassword; there is no built-in password. Other bootstrap roles require an explicitly configured password. Existing accounts with a different role cause bootstrap to stop; bootstrap never changes their role/password. Disable bootstrap after initial provisioning. Bootstrap uses the shared 9–128 character creation policy in all environments. The legacy AllowDevelopmentShortPassword flag no longer changes validation; production still requires explicit AllowProduction opt-in.
 
 ## Endpoints
 
@@ -967,7 +981,7 @@ PUT body: `{"expectedRevision":0,"priceCents":42000,"currency":"PKR"}`. Use `exp
 
 - **Omit `unitPriceCents`:** the line is charged the server price (the store override, otherwise the catalog price), with `priceSource: "catalog"`. An unpriced product returns 400.
 - **Send the server price:** treated exactly like omitting it.
-- **Send a different price:** this is an override. `priceOverrideReason` (1–200 characters after trimming) is required, otherwise 400. The line is stored with `priceSource: "override"`, the entered price, `serverPriceCents` (the price at save time, or null if unpriced) and the reason.
+- **Send a different price:** 400. There is no price override.
 - A server price in a different currency from the request returns 400.
 
 `QuoteView.lines` is `[{productId,quantity,unitPriceCents,serverPriceCents,priceSource,lineTotalCents}]`. The resolved prices are part of the quote fingerprint, so changing a catalog or store price after quoting makes saving with that quote return 409.
@@ -1008,7 +1022,7 @@ Apply the migration before deploying the frontend that omits `unitPriceCents`.
 {"expectedRevision":2,"tenders":[{"method":"cash","amountCents":15000,"cashReceivedCents":20000},{"method":"card-external","amountCents":10000}]}
 ```
 
-- `tenders` is optional. Leave it out and completion works exactly as before: `paymentStatus: "not-processed"`, `tenders: []`, `changeDueCents: 0`.
+- `tenders` is required when money is owed (see "Audit fixes").
 - When present, it holds 1–10 tenders. `method` is `cash` or `card-external`. `amountCents` is 1–10,000,000,000.
 - The tender amounts must add up exactly to `totalCents`. Overpaid cash goes in `cashReceivedCents`, not `amountCents`.
 - `cashReceivedCents` is only allowed on cash tenders and must be at least `amountCents`. If it's left out, the cash is assumed exact.

@@ -244,15 +244,15 @@ public partial class AlphaWorkflowTests
         var first = Guid.NewGuid();
         await f.Service.SaveDraftAsync(first, f.Input(), Key(), default);
         var key = Key();
-        await f.Service.CompleteDraftAsync(first, new() { ExpectedRevision = 1 }, key, default);
-        await f.Service.CompleteDraftAsync(first, new() { ExpectedRevision = 1 }, key, default);
+        await f.Service.CompleteDraftAsync(first, await f.Context.Paid(first, 1), key, default);
+        await f.Service.CompleteDraftAsync(first, await f.Context.Paid(first, 1), key, default);
         f.Context.ChangeTracker.Clear();
         Assert.Equal(1, (await f.Context.Set<StoreStock>().SingleAsync()).Quantity);
 
         // Two more units are needed than the single one left.
         var second = Guid.NewGuid();
         await f.Service.SaveDraftAsync(second, f.Input(), Key(), default);
-        await AssertStatus(409, () => f.Service.CompleteDraftAsync(second, new() { ExpectedRevision = 1 }, Key(), default));
+        await AssertStatus(409, async () => await f.Service.CompleteDraftAsync(second, await f.Context.Paid(second, 1), Key(), default));
         f.Context.ChangeTracker.Clear();
         Assert.Null((await f.Context.Set<CheckoutDraft>().SingleAsync(x => x.Id == second)).CompletedOn);
 

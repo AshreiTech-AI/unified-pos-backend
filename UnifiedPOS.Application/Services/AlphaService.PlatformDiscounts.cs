@@ -12,7 +12,7 @@ public sealed partial class AlphaService
     public async Task<ResponseMessage> PlatformDiscountsAsync(Pagination page, CancellationToken ct)
     {
         await AuthorizeDiscountAssignmentAsync(OrgId, ct);
-        return ResponseMessage.Ok(await Repository.PlatformDiscountDirectoryAsync(page, ct));
+        return ResponseMessage.Ok(await Repository.PlatformDiscountDirectoryAsync(Platform ? null : OrgId, page, ct));
     }
 
     public async Task<ResponseMessage> PlatformDiscountAsync(Guid id, CancellationToken ct)

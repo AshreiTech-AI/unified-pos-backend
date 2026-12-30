@@ -30,12 +30,19 @@ public sealed partial class AlphaService
         if (end > DateTime.UtcNow) end = DateTime.UtcNow;
         var totals = await Repository.CompletedTotalsAsync(x => x.StoreId == storeId && x.CompletedOn >= start && x.CompletedOn < end, ct);
         var variances = await Repository.ListAsync<CashShift, long>(x => x.StoreId == storeId && x.ClosedOn >= start && x.ClosedOn < end, x => x.VarianceCents ?? 0, MaximumDayCloseShifts, ct);
+        var refunds = await Repository.ListAsync<AlphaRefund, DayRefund>(x => x.StoreId == storeId && x.CreatedOn >= start && x.CreatedOn < end,
+            x => new DayRefund(x.Currency, x.Method, x.AmountCents), MaximumDayCloseRefunds, ct);
         var actor = await ActorAsync(ct);
         var close = new StoreDayClose { OrganizationId = store.OrganizationId, StoreId = storeId, BusinessDate = date, TimeZoneId = zone.Id, WindowStartUtc = start, WindowEndUtc = end,
             ClosedBy = actor.Id, ClosedByName = DisplayName(actor), ShiftCount = variances.Count, ShiftVarianceCents = variances.Aggregate(0L, (sum, x) => checked(sum + x)), Note = note };
-        foreach (var total in totals)
-            close.Totals.Add(new StoreDayCloseTotal { DayCloseId = close.Id, Currency = total.Currency, SalesCount = total.SalesCount, TotalCents = total.TotalCents,
-                TaxCents = total.TaxCents, CashCents = total.CashCents, CardCents = total.CardCents });
+        foreach (var currency in totals.Select(x => x.Currency).Union(refunds.Select(x => x.Currency)))
+        {
+            var total = totals.SingleOrDefault(x => x.Currency == currency);
+            var returned = refunds.Where(x => x.Currency == currency).ToArray();
+            close.Totals.Add(new StoreDayCloseTotal { DayCloseId = close.Id, Currency = currency, SalesCount = total?.SalesCount ?? 0, TotalCents = total?.TotalCents ?? 0,
+                TaxCents = total?.TaxCents ?? 0, CashCents = total?.CashCents ?? 0, CardCents = total?.CardCents ?? 0, RefundCents = returned.Sum(x => x.AmountCents),
+                CashRefundCents = returned.Where(x => x.Method != ExternalCardTender).Sum(x => x.AmountCents) });
+        }
         Repository.Add(close);
         AuditOrganization(store.OrganizationId, "Alpha.DayClose.Created", close.Id, storeId);
         return MapDayClose(close);
@@ -139,6 +146,9 @@ public sealed partial class AlphaService
 
     private static ReceiptSettingsView MapReceiptSettings(Location x) => new(x.Id, x.ReceiptHeader, x.ReceiptFooter, x.ShowTaxBreakdown, x.ReceiptSettingsRevision);
 
+    private const int MaximumDayCloseRefunds = 100_000;
+    private sealed record DayRefund(string Currency, string Method, long AmountCents);
+
     private static DayCloseView MapDayClose(StoreDayClose x) => new(x.Id, x.StoreId, x.BusinessDate, x.TimeZoneId, x.WindowStartUtc, x.WindowEndUtc, x.ClosedBy, x.ClosedByName,
-        x.CreatedOn, x.ShiftCount, x.ShiftVarianceCents, x.Note, x.Totals.OrderBy(t => t.Currency).Select(t => new DayCloseTotalView(t.Currency, t.SalesCount, t.TotalCents, t.TaxCents, t.CashCents, t.CardCents)).ToArray());
+        x.CreatedOn, x.ShiftCount, x.ShiftVarianceCents, x.Note, x.Totals.OrderBy(t => t.Currency).Select(t => new DayCloseTotalView(t.Currency, t.SalesCount, t.TotalCents, t.TaxCents, t.CashCents, t.CardCents, t.RefundCents, t.CashRefundCents)).ToArray());
 }

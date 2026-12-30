@@ -81,7 +81,7 @@ public partial class AlphaWorkflowTests
     }
 
     [Fact]
-    public async Task QuoteAndDraftChargeServerPriceAndFlagReasonedOverrides()
+    public async Task QuoteAndDraftAlwaysChargeTheServerPrice()
     {
         using var f = await Fixture.Create();
         var input = f.Input();
@@ -90,19 +90,13 @@ public partial class AlphaWorkflowTests
         var line = Assert.Single(quote.Lines!);
         Assert.Equal((125L, AlphaService.CatalogPriceSource, 250L), (line.UnitPriceCents, line.PriceSource, line.LineTotalCents));
 
-        var overridden = f.Input();
-        overridden.Lines[0].UnitPriceCents = 100; overridden.PlannedCashCents = 200; overridden.PlannedCardCents = 0;
-        await AssertStatus(400, () => f.Service.SaveDraftAsync(Guid.NewGuid(), overridden, Key(), default));
-        overridden.Lines[0].PriceOverrideReason = "  Damaged packaging  ";
-        var draft = Assert.IsType<DraftView>((await f.Service.SaveDraftAsync(Guid.NewGuid(), overridden, Key(), default)).data);
-        var saved = Assert.Single(draft.Lines);
-        Assert.Equal((100L, 125L, AlphaService.OverridePriceSource, "Damaged packaging"), (saved.UnitPriceCents, saved.ServerPriceCents, saved.PriceSource, saved.PriceOverrideReason));
-        Assert.Equal(AlphaService.OverrideCalculationBasis, draft.CalculationBasis);
-        Assert.Equal(200, draft.TotalCents);
+        var edited = f.Input();
+        edited.Lines[0].UnitPriceCents = 1; edited.Lines[0].PriceOverrideReason = "Damaged packaging";
+        await AssertStatus(400, () => f.Service.SaveDraftAsync(Guid.NewGuid(), edited, Key(), default));
     }
 
     [Fact]
-    public async Task UnpricedProductsRequireAnExplicitReasonedPrice()
+    public async Task UnpricedProductsCannotBeSold()
     {
         using var f = await Fixture.Create();
         await MutateProductAsync(f, x => x.PriceCents = null);
@@ -110,7 +104,7 @@ public partial class AlphaWorkflowTests
         input.Lines[0].UnitPriceCents = null;
         await AssertStatus(400, () => f.Service.SaveDraftAsync(Guid.NewGuid(), input, Key(), default));
         input.Lines[0].UnitPriceCents = 125; input.Lines[0].PriceOverrideReason = "Shelf label";
-        Assert.Equal(AlphaService.OverridePriceSource, Assert.Single(Assert.IsType<DraftView>((await f.Service.SaveDraftAsync(Guid.NewGuid(), input, Key(), default)).data).Lines).PriceSource);
+        await AssertStatus(400, () => f.Service.SaveDraftAsync(Guid.NewGuid(), input, Key(), default));
     }
 
     [Fact]

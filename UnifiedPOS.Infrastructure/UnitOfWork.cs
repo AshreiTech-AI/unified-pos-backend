@@ -65,7 +65,30 @@ namespace UnifiedPOS.Infrastructure
         public ILoyaltyAdminRepository LoyaltyAdminRepository => _loyaltyAdminRepository ??= new LoyaltyAdminRepository(context);
 
         public async Task SaveChangesAsync(CancellationToken ct = default) => await context.SaveChangesAsync(ct);
+        private const int MaximumAttempts = 4;
+        private const int SqlDeadlockVictim = 1205;
+
+        // Simultaneous serializable writes can deadlock; SQL Server cancels one, which is safe to run again.
         public async Task<T> ExecuteAsync<T>(Func<Task<T>> action, CancellationToken ct = default)
+        {
+            for (var attempt = 1; ; attempt++)
+            {
+                try { return await ExecuteOnceAsync(action, ct); }
+                catch (Exception failure) when (attempt < MaximumAttempts && IsDeadlock(failure))
+                {
+                    await Task.Delay(TimeSpan.FromMilliseconds(50 * attempt + Random.Shared.Next(50)), ct);
+                }
+            }
+        }
+
+        private static bool IsDeadlock(Exception? failure)
+        {
+            for (; failure != null; failure = failure.InnerException)
+                if (failure is Microsoft.Data.SqlClient.SqlException { Number: SqlDeadlockVictim }) return true;
+            return false;
+        }
+
+        private async Task<T> ExecuteOnceAsync<T>(Func<Task<T>> action, CancellationToken ct)
         {
             var strategy = context.Database.CreateExecutionStrategy();
             return await strategy.ExecuteAsync(async () =>

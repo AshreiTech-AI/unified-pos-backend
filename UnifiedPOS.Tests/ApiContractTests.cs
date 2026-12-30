@@ -108,7 +108,7 @@ public class ApiContractTests
         Assert.Null(admin?.AuthenticationSchemes);
         Assert.Null(typeof(LoyaltyAdminController).GetCustomAttribute<AllowAnonymousAttribute>());
         var adminOnly = typeof(LoyaltyAdminController).GetMethods().Where(x => x.GetCustomAttributes<AuthorizeAttribute>().Any()).ToArray();
-        Assert.Equal(9, adminOnly.Length);
+        Assert.Equal(7, adminOnly.Length);
         Assert.All(adminOnly, x => Assert.Equal("Owner,Admin,PlatformAdmin", x.GetCustomAttribute<AuthorizeAttribute>()!.Roles));
 
         // Raffles, promotions and jobs: owners, admins and platform admins (the latter name the organization in X-Organization-Id).

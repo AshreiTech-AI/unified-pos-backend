@@ -44,7 +44,7 @@ public static class ReturnDTO
 
     public record VoucherView(Guid Id, Guid StoreId, string StoreName, Guid SaleId, long SaleReceiptNumber, string Code, string Kind,
         string Currency, long AmountCents, VoucherLineView[] Lines, string Reason, bool Exception, string Status, DateTime ExpiresAt,
-        DateTime CreatedAt, string IssuedByName, string? RedeemedByName, DateTime? RedeemedAt, Guid? RefundId);
+        DateTime CreatedAt, string IssuedByName, string? RedeemedByName, DateTime? RedeemedAt, Guid? RefundId, bool CreditUsed = false);
 
     public record VoucherRedemptionView(VoucherView Voucher, RefundView Refund);
 }

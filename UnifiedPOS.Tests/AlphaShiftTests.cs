@@ -108,7 +108,7 @@ public partial class AlphaWorkflowTests
         await AssertStatus(409, () => manager.CreateDayCloseAsync(f.Store.Id, new() { BusinessDate = today }, Key(), default));
 
         var draft = await SavedDraftAsync(f);
-        await AssertStatus(409, () => f.Service.CompleteDraftAsync(draft, new() { ExpectedRevision = 1 }, Key(), default));
+        await AssertStatus(409, async () => await f.Service.CompleteDraftAsync(draft, await f.Context.Paid(draft, 1), Key(), default));
         Assert.Single(Assert.IsType<DataListResponse<DayCloseView>>((await manager.DayClosesAsync(f.Store.Id, new(), default)).data).Items);
     }
 

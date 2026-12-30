@@ -11,7 +11,7 @@ namespace UnifiedPOS.Tests;
 public class BootstrapTests
 {
     [Fact]
-    public void NewPlatformAdminSeedUsesRequestedDefaultPassword()
+    public void PlatformAdminSeedRequiresAnExplicitPassword()
     {
         var options = new BootstrapOptions
         {
@@ -19,10 +19,10 @@ public class BootstrapTests
             Role = UnifiedPOS.Domain.Enums.UserRole.PlatformAdmin,
             OrganizationName = "UnifiedPOS Platform", Currency = "PKR", OwnerUserName = "platform.admin"
         };
-        Assert.Equal("Test4321#", options.OwnerPassword);
-        Assert.True(options.IsValid());
+        Assert.Empty(options.OwnerPassword);
+        Assert.False(options.IsValid());
         options.OwnerPassword = "an-explicit-password";
-        Assert.Equal("an-explicit-password", options.OwnerPassword);
+        Assert.True(options.IsValid());
         Assert.Empty(new BootstrapOptions().OwnerPassword);
     }
 
@@ -80,7 +80,7 @@ public class BootstrapTests
     }
 
     [SqlServerFact]
-    public async Task NewDatabaseSeedsDefaultPlatformPasswordWithoutResettingExistingAccounts()
+    public async Task NewDatabaseSeedsPlatformAdminWithoutResettingExistingAccounts()
     {
         var connection = new Microsoft.Data.SqlClient.SqlConnectionStringBuilder(Environment.GetEnvironmentVariable("POS_TEST_SQLSERVER"))
             { InitialCatalog = "UnifiedPOS_BootstrapDefaultTest_" + Guid.NewGuid().ToString("N") };
@@ -92,14 +92,15 @@ public class BootstrapTests
             {
                 Enabled = true, AllowProduction = true,
                 Role = UnifiedPOS.Domain.Enums.UserRole.PlatformAdmin,
-                OrganizationName = "UnifiedPOS Platform", Currency = "PKR", OwnerUserName = "platform.admin"
+                OrganizationName = "UnifiedPOS Platform", Currency = "PKR", OwnerUserName = "platform.admin",
+                OwnerPassword = "a-provisioning-password"
             };
             var hasher = new PasswordHasher<User>();
             var seed = new OwnerProvisioner(context, hasher, NullLogger<OwnerProvisioner>.Instance);
             await seed.ProvisionAsync(options, false);
             context.ChangeTracker.Clear();
             var user = await context.Set<User>().SingleAsync();
-            Assert.NotEqual(PasswordVerificationResult.Failed, hasher.VerifyHashedPassword(user, user.PasswordHash, "Test4321#"));
+            Assert.NotEqual(PasswordVerificationResult.Failed, hasher.VerifyHashedPassword(user, user.PasswordHash, "a-provisioning-password"));
             user.PasswordHash = hasher.HashPassword(user, "a-changed-password");
             await context.SaveChangesAsync();
             var changedHash = user.PasswordHash;

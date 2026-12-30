@@ -10,12 +10,8 @@ public sealed class BootstrapOptions
     public string OrganizationName { get; set; } = "";
     public string Currency { get; set; } = "";
     public string OwnerUserName { get; set; } = "";
-    private string? _ownerPassword;
-    public string OwnerPassword
-    {
-        get => _ownerPassword ?? (Role == UnifiedPOS.Domain.Enums.UserRole.PlatformAdmin ? "Test4321#" : "");
-        set => _ownerPassword = value;
-    }
+    // Never defaulted: whoever provisions an account chooses its password.
+    public string OwnerPassword { get; set; } = "";
 
     public bool IsValid() => !Enabled ||
         (Role is UnifiedPOS.Domain.Enums.UserRole.Owner or UnifiedPOS.Domain.Enums.UserRole.PlatformAdmin

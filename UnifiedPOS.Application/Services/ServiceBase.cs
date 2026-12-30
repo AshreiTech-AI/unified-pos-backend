@@ -101,12 +101,12 @@ namespace UnifiedPOS.Application.Services
                 {
                     if (existing.PayloadHash != scopedHash) throw PosException.Conflict("Idempotency key was already used with a different payload.");
                     OperationActor = null;
-                    return JsonSerializer.Deserialize<ResponseMessage>(existing.ResponseJson)!;
+                    return JsonSerializer.Deserialize<ResponseMessage>(existing.ResponseJson, JsonSerializerOptions.Web)!;
                 }
                 ResponseMessage result;
                 try { result = ResponseMessage.Ok(await execute()); }
                 finally { OperationActor = null; }
-                uow.OperationRepository.AddOperation(new Operation { OrganizationId = OrgId, ActorId = ActorId, Key = operationKey, PayloadHash = scopedHash, ResponseJson = JsonSerializer.Serialize(result) });
+                uow.OperationRepository.AddOperation(new Operation { OrganizationId = OrgId, ActorId = ActorId, Key = operationKey, PayloadHash = scopedHash, ResponseJson = JsonSerializer.Serialize(result, JsonSerializerOptions.Web) });
                 return result;
             }, ct);
         }

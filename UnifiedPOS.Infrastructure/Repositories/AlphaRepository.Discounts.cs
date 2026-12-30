@@ -24,10 +24,11 @@ public sealed partial class AlphaRepository
                 x.discount.OrganizationId == organizationId)).ToListAsync(ct);
         return new(items, count, page.CurrentPage, page.PageSize);
     }
-    public async Task<DataListResponse<PlatformDiscountSummary>> PlatformDiscountDirectoryAsync(Pagination page, CancellationToken ct)
+    public async Task<DataListResponse<PlatformDiscountSummary>> PlatformDiscountDirectoryAsync(Guid? organizationId, Pagination page, CancellationToken ct)
     {
         var search = page.SearchString?.ToUpperInvariant();
-        var query = context.Set<DiscountConfiguration>().AsNoTracking().Where(x => x.TemplateDeletedOn == null && (search == null || x.Name.ToUpper().Contains(search)));
+        var query = context.Set<DiscountConfiguration>().AsNoTracking().Where(x => x.TemplateDeletedOn == null && (search == null || x.Name.ToUpper().Contains(search))
+            && (organizationId == null || x.OrganizationId == null || x.OrganizationId == organizationId));
         var count = await query.CountAsync(ct);
         var all = page is DiscountTemplatePagination { IsAllRecord: true };
         var ordered = query.OrderBy(x => x.Name.ToUpper()).ThenBy(x => x.Name).ThenBy(x => x.Id).AsQueryable();

@@ -74,6 +74,9 @@ public abstract class LoyaltyServiceBase(IUnitOfWork uow, IRequestContext reques
         }
     }
 
+    protected async Task<string> CurrencyAsync(Guid organizationId, CancellationToken ct) =>
+        (await uow.AlphaRepository.FindAsync<Organization>(x => x.Id == organizationId, ct))?.Currency ?? "";
+
     protected async Task<Location> ActiveStoreAsync(Guid storeId, CancellationToken ct)
     {
         var store = await StoreAccessAsync(storeId, ct);

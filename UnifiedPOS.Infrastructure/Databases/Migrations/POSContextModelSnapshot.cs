@@ -107,7 +107,7 @@ namespace UnifiedPOS.Infrastructure.Databases.Migrations
 
                     b.ToTable("AlphaRefund", null, t =>
                         {
-                            t.HasCheckConstraint("CK_AlphaRefund_Values", "[Kind] IN ('refund','void') AND [Method] IN ('cash','card-external') AND [AmountCents] >= 0 AND [TaxCents] BETWEEN 0 AND [AmountCents] AND [ReceiptNumber] > 0");
+                            t.HasCheckConstraint("CK_AlphaRefund_Values", "[Kind] IN ('refund','void') AND [Method] IN ('cash','card-external','exchange-credit') AND [AmountCents] >= 0 AND [TaxCents] BETWEEN 0 AND [AmountCents] AND [ReceiptNumber] > 0");
                         });
                 });
 
@@ -1085,7 +1085,7 @@ namespace UnifiedPOS.Infrastructure.Databases.Migrations
 
                     b.ToTable("CheckoutTender", null, t =>
                         {
-                            t.HasCheckConstraint("CK_CheckoutTender_Values", "[Method] IN ('cash','card-external') AND [Sequence] BETWEEN 0 AND 9 AND [AmountCents] BETWEEN 1 AND 10000000000 AND [ChangeCents] >= 0 AND (([Method] = 'cash' AND [CashReceivedCents] = [AmountCents] + [ChangeCents]) OR ([Method] = 'card-external' AND [CashReceivedCents] IS NULL AND [ChangeCents] = 0))");
+                            t.HasCheckConstraint("CK_CheckoutTender_Values", "[Method] IN ('cash','card-external','exchange-credit') AND [Sequence] BETWEEN 0 AND 9 AND [AmountCents] BETWEEN 1 AND 10000000000 AND [ChangeCents] >= 0 AND (([Method] = 'cash' AND [CashReceivedCents] = [AmountCents] + [ChangeCents]) OR ([Method] <> 'cash' AND [CashReceivedCents] IS NULL AND [ChangeCents] = 0))");
                         });
                 });
 
@@ -2617,7 +2617,7 @@ namespace UnifiedPOS.Infrastructure.Databases.Migrations
 
                     b.ToTable("StockMovement", null, t =>
                         {
-                            t.HasCheckConstraint("CK_StockMovement_Values", "[QuantityDelta] <> 0 AND [Reason] IN ('received','damaged','count','other','transfer','sale','refund','void') AND (([Reason] = 'sale' AND [DraftId] IS NOT NULL AND [QuantityDelta] < 0) OR ([Reason] IN ('refund','void') AND [DraftId] IS NOT NULL AND [QuantityDelta] > 0) OR ([Reason] NOT IN ('sale','refund','void') AND [DraftId] IS NULL))");
+                            t.HasCheckConstraint("CK_StockMovement_Values", "[QuantityDelta] <> 0 AND [Reason] IN ('received','damaged','count','other','transfer','return','sale','refund','void') AND (([Reason] = 'sale' AND [DraftId] IS NOT NULL AND [QuantityDelta] < 0) OR ([Reason] IN ('refund','void') AND [DraftId] IS NOT NULL AND [QuantityDelta] > 0) OR ([Reason] NOT IN ('sale','refund','void') AND [DraftId] IS NULL))");
                         });
                 });
 
@@ -2698,6 +2698,9 @@ namespace UnifiedPOS.Infrastructure.Databases.Migrations
                     b.Property<long>("CashCents")
                         .HasColumnType("bigint");
 
+                    b.Property<long>("CashRefundCents")
+                        .HasColumnType("bigint");
+
                     b.Property<DateTime>("CreatedOn")
                         .HasColumnType("datetime2");
 
@@ -2711,6 +2714,9 @@ namespace UnifiedPOS.Infrastructure.Databases.Migrations
 
                     b.Property<DateTime>("ModifiedOn")
                         .HasColumnType("datetime2");
+
+                    b.Property<long>("RefundCents")
+                        .HasColumnType("bigint");
 
                     b.Property<int>("SalesCount")
                         .HasColumnType("int");
@@ -2734,7 +2740,7 @@ namespace UnifiedPOS.Infrastructure.Databases.Migrations
 
                     b.ToTable("StoreDayCloseTotal", null, t =>
                         {
-                            t.HasCheckConstraint("CK_StoreDayCloseTotal_Values", "[SalesCount] >= 0 AND [TotalCents] >= 0 AND [TaxCents] >= 0 AND [CashCents] >= 0 AND [CardCents] >= 0");
+                            t.HasCheckConstraint("CK_StoreDayCloseTotal_Values", "[SalesCount] >= 0 AND [TotalCents] >= 0 AND [TaxCents] >= 0 AND [CashCents] >= 0 AND [CardCents] >= 0 AND [RefundCents] >= 0 AND [CashRefundCents] >= 0");
                         });
                 });
 

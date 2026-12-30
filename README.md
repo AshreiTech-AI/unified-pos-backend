@@ -62,12 +62,14 @@ Jwt__Issuer
 Jwt__Audience
 ```
 
+`Jwt:Key` is not committed: set it with user secrets for local development and
+as `Jwt__Key` (or your secret manager) in every deployment.
+
 Development startup seeds `platform.admin` with the `PlatformAdmin` role in the
 `UnifiedPOS Platform` administrative organization using the existing bootstrap
-provisioner. After applying migrations to each new database, start the API in
-Development with the requested default password `Test4321#` for a newly seeded PlatformAdmin.
-An explicit `Bootstrap:OwnerPassword` / `Bootstrap__OwnerPassword` overrides that
-default. Other bootstrap roles still require an explicitly configured password. Existing accounts are not
+provisioner. No password is built in: set `Bootstrap:OwnerPassword` (user
+secrets) or `Bootstrap__OwnerPassword` before the first start of a new
+database. Existing accounts are not
 duplicated and their passwords and roles are never overwritten. A conflicting
 role or inactive account causes provisioning to fail explicitly. Production
 still requires explicit bootstrap opt-in and a password of 9–128 characters.

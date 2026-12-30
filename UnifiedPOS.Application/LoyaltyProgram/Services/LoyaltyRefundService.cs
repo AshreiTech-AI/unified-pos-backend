@@ -54,7 +54,7 @@ public sealed class LoyaltyRefundService(
             if (alreadyRefunded + refundCents > sale.PayableBeforePointsCents)
             {
                 throw new DomainError(ErrorCodes.ValidationError,
-                    $"Refunds on this sale can't exceed {CustomerText.Money(sale.PayableBeforePointsCents)}.");
+                    $"Refunds on this sale can't exceed {CustomerText.Money(sale.PayableBeforePointsCents, await CurrencyAsync(OrgId, ct))}.");
             }
 
             var suggestion = RefundCalculator.Suggest(sale.PointsEarned, sale.PointsRedeemed, refundCents, sale.PayableBeforePointsCents);

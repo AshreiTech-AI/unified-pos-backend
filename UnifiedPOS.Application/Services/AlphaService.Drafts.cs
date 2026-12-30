@@ -56,7 +56,7 @@ public sealed partial class AlphaService
         return draft;
     }
 
-    public async Task<ResponseMessage> InspectDraftAsync(Guid id, CancellationToken ct) => ResponseMessage.Ok(MapDraft(await DraftAsync(id, false, ct)));
+    public async Task<ResponseMessage> InspectDraftAsync(Guid id, CancellationToken ct) => ResponseMessage.Ok(await DraftViewAsync(await DraftAsync(id, false, ct), ct));
 
     public Task<ResponseMessage> SaveDraftAsync(Guid id, DraftInput model, string key, CancellationToken ct) => MutateAsync("Alpha.Draft.Save", key, new { id, model }, async () =>
     {
@@ -110,7 +110,7 @@ public sealed partial class AlphaService
         }
         draft.ModifiedOn = DateTime.UtcNow;
         Audit("Alpha.Draft.Saved", id, store.Id);
-        return MapDraft(draft);
+        return await DraftViewAsync(draft, ct);
     }, ct);
 
     public Task<ResponseMessage> QuoteDraftAsync(Guid id, QuoteInput model, string key, CancellationToken ct) => MutateAsync("Alpha.Draft.Quote", key, new { id, model }, async () =>
@@ -200,7 +200,7 @@ public sealed partial class AlphaService
     {
         var draft = await DraftAsync(id, true, ct);
         // The draft identity itself is a second idempotency guard, even with a different operation key.
-        if (draft.CompletedOn.HasValue) return MapDraft(draft);
+        if (draft.CompletedOn.HasValue) return await DraftViewAsync(draft, ct);
         if (draft.Revision != model.ExpectedRevision) throw PosException.Conflict("Draft revision is stale. Reload before completing.");
         var (_, store, _) = await CashierRegisterAsync(draft.RegisterId, ct);
         if (store.TaxConfigurationRevision != draft.AppliedTaxConfigurationRevision || store.TaxEnabled != draft.TaxEnabled ||
@@ -208,7 +208,7 @@ public sealed partial class AlphaService
             throw PosException.Conflict("Store tax settings changed. Request a new quote, review totals and save the draft before completing.");
         await ConfirmDraftDiscountsAsync(draft, ct);
         await ConfirmExchangeAsync(draft.ExchangeRefundId, draft.Id, draft.StoreId, ct);
-        if (model.Tenders != null) RecordTenders(draft, model.Tenders);
+        await RecordPaymentAsync(draft, model.Tenders, ct);
         await AttachCompletionAsync(draft, store, ct);
         await PostSaleStockAsync(draft, ct);
         await RecordLoyaltyAsync(draft, ct);
@@ -216,7 +216,7 @@ public sealed partial class AlphaService
         draft.ModifiedOn = draft.CompletedOn.Value;
         draft.Revision++;
         Audit("Alpha.Sale.CompletedLocally", id, draft.StoreId);
-        return MapDraft(draft);
+        return await DraftViewAsync(draft, ct);
     }, ct);
 
     public Task<ResponseMessage> DeleteDraftAsync(Guid id, RevisionInput model, string key, CancellationToken ct) => MutateAsync("Alpha.Draft.Delete", key, new { id, model }, async () =>
@@ -233,17 +233,54 @@ public sealed partial class AlphaService
 
     public const string CashTender = "cash";
     public const string ExternalCardTender = "card-external";
+    /// <summary>Value of returned items put towards a new sale. No money moves; only the server records it.</summary>
+    public const string ExchangeCreditTender = "exchange-credit";
     public const string NotProcessedPaymentStatus = "not-processed";
     public const string RecordedExternallyPaymentStatus = "recorded-externally";
     private const int MaximumTenders = 10;
 
-    // Records how the customer paid. Nothing is sent to a gateway; card tenders were taken on a standalone terminal.
-    private static void RecordTenders(CheckoutDraft draft, TenderInput[] tenders)
+    // A sale with something left to pay must say how it was paid; an exchange credit is applied first.
+    private async Task RecordPaymentAsync(CheckoutDraft draft, TenderInput[]? tenders, CancellationToken ct)
     {
-        if (tenders.Length is < 1 or > MaximumTenders || tenders.Any(x => x == null))
-            throw PosException.Invalid("Record 1–10 tenders, or omit tenders entirely.");
+        var (credit, _) = await ExchangeCreditAsync(draft.ExchangeRefundId, ct);
+        var applied = Math.Min(credit, draft.TotalCents);
+        var given = tenders ?? [];
+        if (draft.TotalCents - applied > 0 && given.Length == 0) throw PosException.Invalid("Record how the customer paid.");
+        if (applied > 0 && draft.TotalCents == applied && given.Length > 0) throw PosException.Invalid("The exchange credit covers this sale; nothing is left to pay.");
+        if (given.Length == 0 && applied == 0) return;
+        RecordTenders(draft, given, applied);
+        // Credit the new items did not use is handed back with any change.
+        draft.ChangeDueCents = checked(draft.ChangeDueCents + credit - applied);
+    }
+
+    private async Task<(long Cents, long? ReceiptNumber)> ExchangeCreditAsync(Guid? refundId, CancellationToken ct)
+    {
+        if (refundId is not Guid id) return (0, null);
+        var refund = await Repository.FindAsync<AlphaRefund>(x => x.Id == id && x.Method == ExchangeCreditTender, ct);
+        if (refund == null) return (0, null);
+        var sale = await Repository.FindAsync<CheckoutDraft>(x => x.Id == refund.SaleId, ct);
+        return (refund.AmountCents, sale?.ReceiptNumber);
+    }
+
+    private async Task<DraftView> DraftViewAsync(CheckoutDraft draft, CancellationToken ct)
+    {
+        var (credit, receipt) = await ExchangeCreditAsync(draft.ExchangeRefundId, ct);
+        return MapDraft(draft) with { ExchangeCreditCents = credit, ExchangeReceiptNumber = receipt };
+    }
+
+    // Records how the customer paid. Nothing is sent to a gateway; card tenders were taken on a standalone terminal.
+    private static void RecordTenders(CheckoutDraft draft, TenderInput[] tenders, long exchangeCredit)
+    {
+        if (tenders.Length > MaximumTenders - (exchangeCredit > 0 ? 1 : 0) || (exchangeCredit == 0 && tenders.Length == 0) || tenders.Any(x => x == null))
+            throw PosException.Invalid("Record 1–10 tenders.");
         long cash = 0, card = 0, change = 0;
         var sequence = 0;
+        if (exchangeCredit > 0)
+        {
+            // Planned cash carries the credit, so it offsets the refund it came from in every cash total.
+            cash = exchangeCredit;
+            draft.Tenders.Add(new CheckoutTender { CheckoutDraftId = draft.Id, Sequence = sequence++, Method = ExchangeCreditTender, AmountCents = exchangeCredit });
+        }
         foreach (var tender in tenders)
         {
             if (tender.AmountCents is < 1 or > AlphaTaxCalculator.MaximumAmountCents) throw PosException.Invalid("Tender amounts must be 1–10,000,000,000 minor units.");

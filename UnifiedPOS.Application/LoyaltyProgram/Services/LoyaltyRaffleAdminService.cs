@@ -91,9 +91,10 @@ public sealed class LoyaltyRaffleAdminService(
             var now = clock.GetUtcNow();
 
             var winners = new List<RaffleWinner>();
+            var currency = await CurrencyAsync(raffle.OrganizationId, ct);
             foreach (var candidate in picked)
             {
-                winners.Add(PayWinner(raffle, candidate, settings, now));
+                winners.Add(PayWinner(raffle, candidate, settings, now, currency));
             }
             // Winners are paid through the ledger, which reads lots from the database.
             await uow.SaveChangesAsync(ct);
@@ -117,7 +118,7 @@ public sealed class LoyaltyRaffleAdminService(
         return (await ListAsync(ct)).First(r => r.Raffle.Id == raffleId);
     }
 
-    private RaffleWinner PayWinner(Raffle raffle, RaffleCandidate candidate, ProgramSettingsSnapshot settings, DateTimeOffset now)
+    private RaffleWinner PayWinner(Raffle raffle, RaffleCandidate candidate, ProgramSettingsSnapshot settings, DateTimeOffset now, string currency)
     {
         var winner = new RaffleWinner
         {
@@ -128,7 +129,7 @@ public sealed class LoyaltyRaffleAdminService(
             PrizeCents = raffle.PrizeCents,
             Payout = settings.RafflePrizePayout,
         };
-        var prize = CustomerText.Money(raffle.PrizeCents);
+        var prize = CustomerText.Money(raffle.PrizeCents, currency);
         var data = new { raffle_id = raffle.Id };
 
         if (winner.Payout == PrizePayout.Points)

@@ -46,7 +46,8 @@ public partial class AlphaWorkflowTests
         await f.Service.CompleteDraftAsync(await SavedDraftAsync(f), Tenders(
             new() { Method = AlphaService.CashTender, AmountCents = 150, CashReceivedCents = 150 },
             new() { Method = AlphaService.ExternalCardTender, AmountCents = 100 }), Key(), default);
-        await f.Service.CompleteDraftAsync(await SavedDraftAsync(f), new() { ExpectedRevision = 1 }, Key(), default);
+        // A sale recorded before payment details were required.
+        await SeedCompletedSaleAsync(f, DateTime.UtcNow, 250, quantity: 2);
         await CompleteCashSaleAsync(f);
         await SeedCompletedSaleAsync(f, DateTime.UtcNow.Date.AddHours(1), 900, currency: "USD", quantity: 3);
         var owner = await OwnerAsync(f);
@@ -54,8 +55,8 @@ public partial class AlphaWorkflowTests
         var report = Assert.IsType<SalesReportView>((await owner.SalesReportAsync(f.Actor.OrganizationId, Today(), default)).data);
         var pkr = Assert.Single(report.Totals, x => x.Currency == "PKR");
         Assert.Equal((3, 1, 250L, 1, 250L, 6L), (pkr.TransactionCount, pkr.SplitTenderCount, pkr.SplitTenderCents, pkr.UntenderedCount, pkr.UntenderedCents, pkr.UnitCount));
-        // Split cash and card parts still land in cashCents and cardCents; the legacy sale keeps its planned split.
-        Assert.Equal((150L + 200L + 250L, 100L + 50L), (pkr.CashCents, pkr.CardCents));
+        // Split cash and card parts land in cashCents and cardCents; the old sale has no recorded split.
+        Assert.Equal((150L + 250L, 100L), (pkr.CashCents, pkr.CardCents));
         var pkrDay = Assert.Single(report.Rows, x => x.Currency == "PKR");
         Assert.Equal((1, 1, 6L), (pkrDay.SplitTenderCount, pkrDay.UntenderedCount, pkrDay.UnitCount));
         var usd = Assert.Single(report.Totals, x => x.Currency == "USD");

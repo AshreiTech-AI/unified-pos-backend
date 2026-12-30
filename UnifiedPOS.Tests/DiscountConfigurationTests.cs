@@ -251,7 +251,7 @@ public partial class AlphaWorkflowTests
         await service.SaveDiscountPolicyAsync(f.Actor.OrganizationId, new() { ProductIds = [f.Product.Id] }, Key(), default);
         var quote = DiscountData<AlphaDTO.QuoteView>(await f.Service.QuoteDraftAsync(saved.Id, new() { RegisterId = f.Register.Id, Currency = "PKR", ExpectedRevision = saved.Revision, Lines = f.Input().Lines }, Key(), default));
         Assert.Equal(saved.TotalCents, quote.TotalCents);
-        var completed = DiscountData<AlphaDTO.DraftView>(await f.Service.CompleteDraftAsync(saved.Id, new() { ExpectedRevision = saved.Revision }, Key(), default));
+        var completed = DiscountData<AlphaDTO.DraftView>(await f.Service.CompleteDraftAsync(saved.Id, await f.Context.Paid(saved.Id, saved.Revision), Key(), default));
         Assert.Equal(saved.Revision + 1, completed.Revision); Assert.Equal(saved.TotalCents, completed.TotalCents); Assert.Equal("completed", completed.Status);
         Assert.Empty(await f.Context.Set<Sale>().ToListAsync()); Assert.Empty(await f.Context.Set<Payment>().ToListAsync());
         Assert.Single(await f.Context.Set<StockMovement>().ToListAsync());

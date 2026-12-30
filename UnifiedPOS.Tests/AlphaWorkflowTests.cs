@@ -79,10 +79,10 @@ public partial class AlphaWorkflowTests
         var id = Guid.NewGuid(); var key = Key();
         await f.Service.SaveDraftAsync(id, f.Input(), Key(), default);
         Assert.Null((await f.Context.Set<CheckoutDraft>().SingleAsync()).CompletedOn);
-        var input = new CompleteDraftInput { ExpectedRevision = 1 };
+        var input = await f.Context.Paid(id, 1);
         var completed = Assert.IsType<DraftView>((await f.Service.CompleteDraftAsync(id, input, key, default)).data);
         Assert.Equal("completed", completed.Status);
-        Assert.Equal("not-processed", completed.PaymentStatus);
+        Assert.Equal("recorded-externally", completed.PaymentStatus);
         await f.Service.CompleteDraftAsync(id, input, key, default);
         await f.Service.CompleteDraftAsync(id, input, Key(), default);
         Assert.Equal(1, await f.Context.Set<CheckoutDraft>().CountAsync());
@@ -205,12 +205,12 @@ public partial class AlphaWorkflowTests
     {
         using var f = await Fixture.Create();
         var first = Guid.NewGuid(); await f.Service.SaveDraftAsync(first, f.Input(), Key(), default);
-        await f.Service.CompleteDraftAsync(first, new() { ExpectedRevision = 1 }, Key(), default);
-        // Only an unpriced product can be sold in another currency, and only as an explicit override.
-        var unpriced = new Product { OrganizationId = f.Actor.OrganizationId, CategoryId = f.Product.CategoryId, Name = "Imported", Sku = "IMPORTED" };
+        await f.Service.CompleteDraftAsync(first, await f.Context.Paid(first, 1), Key(), default);
+        // Activity never mixes currencies.
+        var unpriced = new Product { OrganizationId = f.Actor.OrganizationId, CategoryId = f.Product.CategoryId, Name = "Imported", Sku = "IMPORTED", PriceCents = 125, Currency = "USD" };
         f.Context.Add(unpriced); await f.Context.SaveChangesAsync(); f.Context.ChangeTracker.Clear();
         var usd = f.Input(); usd.Currency = "USD";
-        usd.Lines = [new() { ProductId = unpriced.Id, Quantity = 2, UnitPriceCents = 125, PriceOverrideReason = "Imported stock" }];
+        usd.Lines = [new() { ProductId = unpriced.Id, Quantity = 2 }];
         await f.Service.SaveDraftAsync(Guid.NewGuid(), usd, Key(), default);
         var rows = Assert.IsType<List<ActivityView>>((await f.Service.ActivityAsync(f.Actor.OrganizationId, null, default)).data);
         Assert.Contains(rows, x => x.Currency == "PKR" && x.Completed && x.Count == 1 && x.AmountCents == 250 && x.Quantity == 2);
@@ -222,7 +222,7 @@ public partial class AlphaWorkflowTests
     {
         using var f = await Fixture.Create(); var id = Guid.NewGuid();
         await f.Service.SaveDraftAsync(id, f.Input(), Key(), default);
-        await f.Service.CompleteDraftAsync(id, new() { ExpectedRevision = 1 }, Key(), default);
+        await f.Service.CompleteDraftAsync(id, await f.Context.Paid(id, 1), Key(), default);
         f.Context.ChangeTracker.Clear();
         var draft = await f.Context.Set<CheckoutDraft>().Include(x => x.Lines).SingleAsync();
         draft.TotalCents = 1;
@@ -254,7 +254,7 @@ public partial class AlphaWorkflowTests
         await f.Service.SaveDraftAsync(id, f.Input(), Key(), default);
         await using var staleContext = new POSContext(f.Options);
         var stale = await staleContext.Set<CheckoutDraft>().SingleAsync();
-        await f.Service.CompleteDraftAsync(id, new() { ExpectedRevision = 1 }, Key(), default);
+        await f.Service.CompleteDraftAsync(id, await f.Context.Paid(id, 1), Key(), default);
         stale.Currency = "USD"; stale.Revision++;
         await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => staleContext.SaveChangesAsync());
         f.Context.ChangeTracker.Clear();
@@ -306,6 +306,15 @@ public partial class AlphaWorkflowTests
         Assert.DoesNotContain("Password", serialized); Assert.DoesNotContain(user.PasswordHash, serialized); Assert.DoesNotContain(input.Password, serialized);
     }
 
+    [Fact]
+    public async Task NewStoreAdministratorsNeedAStore()
+    {
+        using var f = await Fixture.Create(); var admin = await f.AddActor(UserRole.Admin); var service = f.For(admin.User, admin.Session);
+        var input = new AccountInput { UserName = "nostore", Password = "a-long-enough-password", Role = UserRole.Manager, StoreIds = [] };
+        await Assert.ThrowsAnyAsync<Exception>(() => service.CreateAccountAsync(f.Actor.OrganizationId, input, Key(), default));
+        Assert.False(await f.Context.Set<User>().AnyAsync(x => x.UserName == "nostore"));
+    }
+
     [SqlServerFact]
     public async Task SqlServerMigrationConcurrentCompletionConstraintsAndRollback()
     {
@@ -325,7 +334,7 @@ public partial class AlphaWorkflowTests
             var firstService = new AlphaService(new UnitOfWork(first), actor, new PasswordHasher<User>());
             var secondService = new AlphaService(new UnitOfWork(second), actor, new PasswordHasher<User>());
             var key = Key();
-            await Task.WhenAll(firstService.CompleteDraftAsync(id, new() { ExpectedRevision = 1 }, key, default), secondService.CompleteDraftAsync(id, new() { ExpectedRevision = 1 }, key, default));
+            await Task.WhenAll(firstService.CompleteDraftAsync(id, await f.Context.Paid(id, 1), key, default), secondService.CompleteDraftAsync(id, await f.Context.Paid(id, 1), key, default));
             f.Context.ChangeTracker.Clear();
             Assert.Single(await f.Context.Set<CheckoutDraft>().ToListAsync());
             stale.Currency = "USD"; stale.Revision++;
