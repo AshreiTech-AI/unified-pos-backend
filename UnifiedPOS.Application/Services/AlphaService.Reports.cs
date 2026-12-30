@@ -82,7 +82,8 @@ public sealed partial class AlphaService
         var sales = (await Repository.SalesBucketsAsync(scope, grouping, ct)).GroupBy(x => (x.Currency, Key: Fold(x.Key))).ToDictionary(g => g.Key, g => Combine(g));
         var refunds = (await Repository.RefundBucketsAsync(scope, grouping, ct)).GroupBy(x => (x.Currency, Key: Fold(x.Key)))
             .ToDictionary(g => g.Key, g => new RefundBucket(g.Key.Currency, g.Key.Key, g.Sum(x => x.AmountCents), g.Sum(x => x.RefundCount), g.Sum(x => x.VoidCount), UnitCount: g.Sum(x => x.UnitCount),
-                CashCents: g.Sum(x => x.CashCents), CardCents: g.Sum(x => x.CardCents), ListCents: g.Any(x => x.ListCents.HasValue) ? g.Sum(x => x.ListCents) : null));
+                CashCents: g.Sum(x => x.CashCents), CardCents: g.Sum(x => x.CardCents), ListCents: g.Any(x => x.ListCents.HasValue) ? g.Sum(x => x.ListCents) : null,
+                CostCents: g.Sum(x => x.CostCents), SubtotalCents: g.Sum(x => x.SubtotalCents)));
         var minutes = query.GroupBy is "hour" or "register" ? await ActiveMinutesAsync(scope, zone, query.GroupBy, ct) : null;
         var keys = sales.Keys.Union(refunds.Keys).ToArray();
         var labels = timed ? new Dictionary<Guid, string>() : await Repository.NamesAsync(query.GroupBy, keys.Select(x => Guid.Parse(x.Key)).Distinct().ToArray(), ct);
@@ -239,7 +240,8 @@ public sealed partial class AlphaService
         var refunded = refund?.AmountCents ?? 0;
         return new(key, label, currency, count, total, sale?.SubtotalCents ?? 0, sale?.TaxCents ?? 0, sale?.CashCents ?? 0, sale?.CardCents ?? 0, count == 0 ? 0 : Math.Max(0, total - refunded) / count,
             sale == null ? 0 : sale.DiscountCents, sale == null ? 0 : sale.DiscountedSalesCount,
-            costed ? sale!.CostCents : null, costed ? checked(sale!.SubtotalCents - sale.CostCents) : null,
+            costed ? checked(sale!.CostCents - (refund?.CostCents ?? 0)) : null,
+            costed ? checked(sale!.SubtotalCents - (refund?.SubtotalCents ?? 0) - (sale.CostCents - (refund?.CostCents ?? 0))) : null,
             lines == 0 ? null : (int)((long)(lines - sale!.UncostedLineCount) * 10_000 / lines),
             refunded, refund?.RefundCount ?? 0, refund?.VoidCount ?? 0, checked(total - (refund?.ListCents ?? refunded)),
             sale is { TimedSalesCount: > 0 } ? (int)(sale.CheckoutSecondsTotal / sale.TimedSalesCount) : null, activeMinutes,

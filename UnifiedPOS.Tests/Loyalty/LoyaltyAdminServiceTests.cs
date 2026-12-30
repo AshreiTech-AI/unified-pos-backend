@@ -164,6 +164,23 @@ public class LoyaltyAdminServiceTests
     }
 
     [Fact]
+    public async Task A_register_customer_is_not_a_member_until_they_sign_up_in_the_app()
+    {
+        var s = await SetupAsync();
+        using var _ = s.H;
+        var walkUp = await s.H.AddMemberAsync(s.Member.OrganizationId, "+13465550111", LoyaltyMember.PlaceholderEmail(Guid.NewGuid()));
+        await s.Register.CommitAsync(new CommitSaleInput(new SaleInput(s.Store.Id, walkUp.CustomerId, [new SaleLineInput("COF", "Coffee", "snacks", 1, 500)], 0, 0, 0), "R-9", TransactionSource.Realtime), default);
+
+        var listed = await s.Customers.SearchAsync(null, 1, 50, default);
+        var summary = await s.Program.SummaryAsync(null, null, null, default);
+
+        listed.Items.Should().ContainSingle().Which.Member.CustomerId.Should().Be(s.Member.CustomerId);
+        summary.Figures.Members.Should().Be(1);
+        summary.Figures.MemberSales.Should().Be(0);
+        summary.Figures.OutstandingPoints.Should().BePositive("their points still count");
+    }
+
+    [Fact]
     public async Task Customer_detail_shows_wallet_lots_and_ledger_and_hides_other_organizations()
     {
         var s = await SetupAsync();

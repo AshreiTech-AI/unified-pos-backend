@@ -61,6 +61,7 @@ public sealed class LoyaltyAuthService(IUnitOfWork uow, IOtpProvider otp, TimePr
                 added.FirstName = pending.FirstName ?? added.FirstName;
                 added.LastName = pending.LastName ?? added.LastName;
                 added.PhoneVerifiedAt = now;
+                added.CreatedAt = now; // They join as a member now, not when the register saved them.
                 challenge.ConsumedAt = now;
                 return added;
             }

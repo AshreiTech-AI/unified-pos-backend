@@ -200,7 +200,9 @@ public static class InsightsDTO
     public record HourlyNetBucket(string Currency, string Key, Guid OrganizationId, Guid StoreId, string Slot, long SalesCents, int SalesCount, long RefundCents);
     public record RefundBucket(string Currency, string Key, long AmountCents, int RefundCount, int VoidCount, Guid? OrganizationId = null, Guid? StoreId = null, long UnitCount = 0,
         // Returned share of the sale's own cash and card; category rows also carry the returned list-price amount.
-        long CashCents = 0, long CardCents = 0, long? ListCents = null);
+        long CashCents = 0, long CardCents = 0, long? ListCents = null,
+        // Cost and pre-tax amount of what came back, taken off cost of goods and gross margin.
+        long CostCents = 0, long SubtotalCents = 0);
     public record OnlineSpan(Guid RegisterId, DateTime StartedOn, DateTime LastSeenOn);
     public record StockCounts(int Low, int Out);
 }

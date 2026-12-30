@@ -145,7 +145,8 @@ public sealed partial class AlphaService
         var refunds = (await Repository.RefundBucketsAsync(scope, grouping, ct)).Where(x => query.Currency == null || x.Currency == query.Currency)
             .GroupBy(x => (x.OrganizationId, x.StoreId, x.Currency, Key: Fold(x.Key)))
             .ToDictionary(x => x.Key, x => new RefundBucket(x.Key.Currency, x.Key.Key, x.Sum(y => y.AmountCents), x.Sum(y => y.RefundCount), x.Sum(y => y.VoidCount), UnitCount: x.Sum(y => y.UnitCount),
-                CashCents: x.Sum(y => y.CashCents), CardCents: x.Sum(y => y.CardCents), ListCents: x.Any(y => y.ListCents.HasValue) ? x.Sum(y => y.ListCents) : null));
+                CashCents: x.Sum(y => y.CashCents), CardCents: x.Sum(y => y.CardCents), ListCents: x.Any(y => y.ListCents.HasValue) ? x.Sum(y => y.ListCents) : null,
+                CostCents: x.Sum(y => y.CostCents), SubtotalCents: x.Sum(y => y.SubtotalCents)));
         var keys = sales.Keys.Union(refunds.Keys).ToArray();
         var names = timed ? new Dictionary<Guid, string>() : await Repository.NamesAsync(query.GroupBy, keys.Select(x => Guid.Parse(x.Key)).Distinct().ToArray(), ct);
         var peaks = PeakHourGroups.Contains(query.GroupBy)
@@ -165,7 +166,9 @@ public sealed partial class AlphaService
                 UntenderedCount: g.Sum(x => x.Report.UntenderedCount), UntenderedCents: g.Sum(x => x.Report.UntenderedCents), UnitCount: g.Sum(x => x.Report.UnitCount));
             var refund = new RefundBucket(g.Key, "total", g.Sum(x => x.Report.RefundCents), g.Sum(x => x.Report.RefundCount), g.Sum(x => x.Report.VoidCount),
                 CashCents: g.Sum(x => x.Report.CashCents - x.Report.NetCashCents), CardCents: g.Sum(x => x.Report.CardCents - x.Report.NetCardCents),
-                ListCents: g.Sum(x => x.Report.TotalCents - x.Report.NetSalesCents));
+                ListCents: g.Sum(x => x.Report.TotalCents - x.Report.NetSalesCents),
+                // The rows are already net of returns, so only the pre-tax amount is left to take off.
+                SubtotalCents: g.Sum(x => x.Report.SubtotalCents - (x.Report.CostCents ?? 0) - (x.Report.GrossMarginCents ?? 0)));
             return ReportRow("total", "Total", g.Key, totalSales, refund, null);
         }).ToArray();
         var start = (page.CurrentPage - 1) * page.PageSize;

@@ -62,7 +62,16 @@ public partial class AlphaWorkflowTests
         await ActiveDiscountAsync(f, Automatic(new Percentage { BasisPoints = 1000 }), activate: false);
         var quote = Assert.IsType<QuoteView>((await f.Service.QuoteDraftAsync(Guid.NewGuid(), f.Input(), Key(), default)).data);
         Assert.Equal((0L, 250L), (quote.DiscountCents, quote.TotalCents));
-        Assert.Equal(409, (await Assert.ThrowsAsync<PosException>(() => ActiveDiscountAsync(f, Automatic(new BuyGet { BuyQuantity = 2, RewardQuantity = 1 })))).StatusCode);
+        Assert.Equal(409, (await Assert.ThrowsAsync<PosException>(() => ActiveDiscountAsync(f, Automatic(new Bundle { Quantity = 2, PriceMinor = 100 })))).StatusCode);
+    }
+
+    [Fact]
+    public async Task BuyOneGetOneFreeAppliesByItself()
+    {
+        using var f = await Fixture.Create();
+        await ActiveDiscountAsync(f, Automatic(new BuyGet { BuyQuantity = 1, RewardQuantity = 1 }));
+        var quote = Assert.IsType<QuoteView>((await f.Service.QuoteDraftAsync(Guid.NewGuid(), f.Input(), Key(), default)).data);
+        Assert.Equal((125L, 125L), (quote.DiscountCents, quote.TotalCents));
     }
 
     [Fact]

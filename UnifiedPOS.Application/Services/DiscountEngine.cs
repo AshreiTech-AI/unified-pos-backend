@@ -27,6 +27,7 @@ public static class DiscountEngine
         switch (value.Benefit)
         {
             case Percentage or FixedItem or FixedCart or SpecialPrice or Threshold: break;
+            case BuyGet offer when offer.Reward.Method is "free" or "percentage": break;
             case NextVoucher: blockers.Add("voucher-integration-required"); break;
             case Shipping: blockers.Add("shipping-integration-required"); break;
             case Cashback: blockers.Add("award-ledger-and-settlement-required"); break;
@@ -34,7 +35,7 @@ public static class DiscountEngine
             case Subscription: blockers.Add("subscription-billing-required"); break;
             default: blockers.Add("benefit-type-not-executable"); break;
         }
-        if (value.Reward != null) blockers.Add("reward-target-not-executable");
+        if (value.Reward != null && value.Benefit is not BuyGet) blockers.Add("reward-target-not-executable");
         if (value.Availability.Channel == "ecommerce") blockers.Add("ecommerce-channel-not-executable");
         if (value.Audience.Kind != "everyone") blockers.Add("customer-eligibility-integration-required");
         if (value.Usage.TotalUses.HasValue || value.Usage.UsesPerCustomer.HasValue) blockers.Add("redemption-ledger-required");
@@ -59,15 +60,18 @@ public static class DiscountEngine
     /// <summary>Returns the saving in minor units, or 0 when the cart does not qualify.</summary>
     public static long Saving(ConfigurationInput value, IReadOnlyList<CartLine> cart, IReadOnlySet<Guid> globalExclusions)
     {
-        var eligible = cart.Where(x => !globalExclusions.Contains(x.ProductId) && Matches(value.Qualifying, x)).ToArray();
+        var sellable = cart.Where(x => !globalExclusions.Contains(x.ProductId)).ToArray();
+        var eligible = sellable.Where(x => Matches(value.Qualifying, x)).ToArray();
         if (eligible.Length == 0) return 0;
         var basis = value.Conditions.ExcludedItemsCountForMinimum ? cart : eligible;
         if (value.Conditions.MinimumSpendMinor > basis.Sum(x => x.TotalCents)) return 0;
         if (value.Conditions.MinimumQuantity > basis.Sum(x => x.Quantity)) return 0;
         var eligibleTotal = eligible.Sum(x => x.TotalCents);
         var units = value.Usage.ApplicationsPerSale;
+        var rewards = value.Benefit is BuyGet ? sellable.Where(x => Matches(value.Reward ?? value.Qualifying, x)).ToArray() : [];
         var saving = value.Benefit switch
         {
+            BuyGet offer => BuyGetSaving(offer, eligible, rewards, units),
             Percentage { Level: "cart" } p => Share(eligibleTotal, p.BasisPoints),
             Percentage p => PerUnit(eligible, units, (price, count) => Share(checked(price * count), p.BasisPoints)),
             FixedItem f => PerUnit(eligible, units, (price, count) => checked(Math.Min(f.AmountMinor, price) * count)),
@@ -77,7 +81,40 @@ public static class DiscountEngine
             _ => 0
         };
         if (value.Conditions.MaximumSavingMinor is long maximum) saving = Math.Min(saving, maximum);
-        return Math.Clamp(saving, 0, eligibleTotal);
+        // A "get" item may sit outside the items that have to be bought.
+        return Math.Clamp(saving, 0, value.Benefit is BuyGet ? rewards.Sum(x => x.TotalCents) : eligibleTotal);
+    }
+
+    // Every BuyQuantity qualifying units earn RewardQuantity reward units. A unit given away never also counts as bought,
+    // so "buy 2 get 1" of one item needs three of it. The cap is the number of times the offer repeats in one sale.
+    private static long BuyGetSaving(BuyGet offer, CartLine[] qualifying, CartLine[] rewards, int? cap)
+    {
+        var bought = qualifying.Sum(x => (long)x.Quantity);
+        var limit = cap.HasValue ? (long)cap.Value * offer.RewardQuantity : long.MaxValue;
+        var bothSides = qualifying.Select(x => x.ProductId).ToHashSet();
+        var basisPoints = offer.Reward.Method == "free" ? BasisPointsScale : offer.Reward.BasisPoints ?? 0;
+        var given = 0L;
+        var usedFromBought = 0L;
+        var saving = 0L;
+        var ordered = offer.Selection == "most-expensive"
+            ? rewards.OrderByDescending(x => x.UnitPriceCents) : rewards.OrderBy(x => x.UnitPriceCents);
+        foreach (var line in ordered.ThenBy(x => x.ProductId))
+        {
+            var shared = bothSides.Contains(line.ProductId);
+            var low = 0L;
+            var high = Math.Min(line.Quantity, limit - given);
+            while (low < high)
+            {
+                var units = (low + high + 1) / 2;
+                var sets = (given + units + offer.RewardQuantity - 1) / offer.RewardQuantity;
+                if (bought - usedFromBought - (shared ? units : 0) >= sets * offer.BuyQuantity) low = units;
+                else high = units - 1;
+            }
+            given += low;
+            if (shared) usedFromBought += low;
+            saving = checked(saving + Share(checked(line.UnitPriceCents * low), basisPoints));
+        }
+        return saving;
     }
 
     public static long Share(long amount, int basisPoints) => checked(amount * basisPoints) / BasisPointsScale;

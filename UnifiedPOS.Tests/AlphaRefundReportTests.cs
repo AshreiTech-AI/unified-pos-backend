@@ -111,6 +111,14 @@ public partial class AlphaWorkflowTests
         Assert.NotNull(row.AverageCheckoutSeconds);
         Assert.Equal((0L, 0), (row.DiscountCents!.Value, row.DiscountedSalesCount!.Value));
 
+        // A returned unit takes its cost and margin off with its amount.
+        var returned = await CompleteCashSaleAsync(f);
+        var line = await f.Context.Set<CheckoutDraftLine>().SingleAsync(x => x.CheckoutDraftId == returned.Id);
+        await manager.RefundSaleAsync(returned.Id, new() { ExpectedRevision = 0, Lines = [new() { LineId = line.Id, Quantity = 1, Disposition = "restock" }], Reason = "Returned", Method = AlphaService.CashTender }, Key(), default);
+        row = await TotalRowAsync(ownerService, f);
+        Assert.Equal((375L, 300L, 75L), (row.NetSalesCents, row.CostCents!.Value, row.GrossMarginCents!.Value));
+        await manager.RefundSaleAsync(returned.Id, new() { ExpectedRevision = 1, Lines = [new() { LineId = line.Id, Quantity = 1, Disposition = "restock" }], Reason = "Returned", Method = AlphaService.CashTender }, Key(), default);
+
         var voided = Assert.IsType<RefundView>((await manager.VoidSaleAsync(sale.Id, new() { ExpectedRevision = 0, Reason = "Rang up wrong customer" }, Key(), default)).data);
         Assert.Equal((AlphaService.VoidKind, 250L), (voided.Kind, voided.AmountCents));
         Assert.Equal(1000, (await f.Context.Set<StoreStock>().SingleAsync()).Quantity);
@@ -119,9 +127,9 @@ public partial class AlphaWorkflowTests
         await ownerService.UpdateProductAsync(f.Product.Id, new() { ExpectedRevision = 3, Name = "Coffee", Category = "General", PriceCents = 125, Currency = "PKR", ClearCost = true }, Key(), default);
         await CompleteCashSaleAsync(f);
         row = await TotalRowAsync(ownerService, f);
-        Assert.Equal((1, 500L, 250L), (row.VoidCount, row.TotalCents, row.NetSalesCents));
+        Assert.Equal((1, 750L, 250L), (row.VoidCount, row.TotalCents, row.NetSalesCents));
         Assert.Null(row.CostCents); Assert.Null(row.GrossMarginCents);
-        Assert.Equal(5_000, row.CostCoverageBasisPoints);
+        Assert.Equal(6_666, row.CostCoverageBasisPoints);
     }
 
     [Fact]

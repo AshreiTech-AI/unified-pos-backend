@@ -204,6 +204,7 @@ public sealed partial class AlphaRepository
         public int Voids { get; set; }
         public long Units { get; set; }
         public long List { get; set; }
+        public long Cost { get; set; }
     }
 
     // A sold or returned quantity of one product; returns are negative, so their sum is what stayed sold.
@@ -239,16 +240,16 @@ public sealed partial class AlphaRepository
         {
             var lines = from r in refunds join l in context.Set<AlphaRefundLine>().AsNoTracking() on r.Id equals l.RefundId
                         join sold in context.Set<CheckoutDraftLine>().AsNoTracking() on l.SaleLineId equals sold.Id
-                        select new { r.Id, r.Currency, l.CategoryId, l.AmountCents, l.Quantity, r.Kind, List = sold.UnitPriceCents * l.Quantity,
+                        select new { r.Id, r.Currency, l.CategoryId, l.AmountCents, l.Quantity, r.Kind, List = sold.UnitPriceCents * l.Quantity, Cost = (sold.UnitCostCents ?? 0) * l.Quantity,
                             OrganizationId = r.OrganizationId,
                             StoreId = scope.IncludeIdentifiers ? r.StoreId : r.OrganizationId };
             var categories = await lines.GroupBy(x => new { x.Currency, x.CategoryId, x.OrganizationId, x.StoreId }).Select(g => new RefundAggregate
             {
-                Currency = g.Key.Currency, Id = g.Key.CategoryId, OrganizationId = g.Key.OrganizationId, StoreId = g.Key.StoreId, Amount = g.Sum(x => x.AmountCents), Units = g.Sum(x => (long)x.Quantity), List = g.Sum(x => x.List),
+                Currency = g.Key.Currency, Id = g.Key.CategoryId, OrganizationId = g.Key.OrganizationId, StoreId = g.Key.StoreId, Amount = g.Sum(x => x.AmountCents), Units = g.Sum(x => (long)x.Quantity), List = g.Sum(x => x.List), Cost = g.Sum(x => x.Cost),
                 Refunds = g.Where(x => x.Kind == "refund").Select(x => x.Id).Distinct().Count(), Voids = g.Where(x => x.Kind == "void").Select(x => x.Id).Distinct().Count()
             }).ToListAsync(ct);
             return categories.Select(x => new RefundBucket(x.Currency, x.Id.ToString(), x.Amount, x.Refunds, x.Voids,
-                scope.IncludeIdentifiers ? x.OrganizationId : null, scope.IncludeIdentifiers ? x.StoreId : null, x.Units, ListCents: x.List)).ToList();
+                scope.IncludeIdentifiers ? x.OrganizationId : null, scope.IncludeIdentifiers ? x.StoreId : null, x.Units, ListCents: x.List, CostCents: x.Cost, SubtotalCents: x.List)).ToList();
         }
         var useSlot = grouping == "slot";
         var useId = grouping is "store" or "register" or "cashier";
@@ -266,9 +267,10 @@ public sealed partial class AlphaRepository
             Currency = g.Key.Currency, OrganizationId = g.Key.OrganizationId, StoreId = g.Key.StoreId, Id = g.Key.Id, Year = g.Key.Year, Month = g.Key.Month, Day = g.Key.Day, Hour = g.Key.Hour, Quarter = g.Key.Quarter, Amount = g.Sum(x => x.AmountCents),
             Refunds = g.Count(x => x.Kind == "refund"), Voids = g.Count(x => x.Kind == "void")
         }).ToListAsync(ct);
-        // Returned units come from the lines, grouped by the same keys in their own query.
+        // Returned units and their cost come from the lines, grouped by the same keys in their own query.
         var units = await (from x in refunds
                            join l in context.Set<AlphaRefundLine>().AsNoTracking() on x.Id equals l.RefundId
+                           join sold in context.Set<CheckoutDraftLine>().AsNoTracking() on l.SaleLineId equals sold.Id
                            select new
                            {
                                x.Currency,
@@ -277,11 +279,12 @@ public sealed partial class AlphaRepository
                                Id = grouping == "store" ? x.StoreId : grouping == "register" ? x.RegisterId : grouping == "cashier" ? x.SaleCashierId : x.OrganizationId,
                                Year = useSlot ? x.CreatedOn.Year : 0, Month = useSlot ? x.CreatedOn.Month : 0, Day = useSlot ? x.CreatedOn.Day : 0,
                                Hour = useSlot ? x.CreatedOn.Hour : 0, Quarter = useSlot ? x.CreatedOn.Minute / 15 : 0,
-                               l.Quantity
+                               l.Quantity,
+                               Cost = (sold.UnitCostCents ?? 0) * l.Quantity
                            })
             .GroupBy(x => new { x.Currency, x.OrganizationId, x.StoreId, x.Id, x.Year, x.Month, x.Day, x.Hour, x.Quarter })
-            .Select(g => new { g.Key, Units = g.Sum(x => (long)x.Quantity) }).ToListAsync(ct);
-        var unitsByKey = units.ToDictionary(x => (x.Key.Currency, x.Key.OrganizationId, x.Key.StoreId, x.Key.Id, x.Key.Year, x.Key.Month, x.Key.Day, x.Key.Hour, x.Key.Quarter), x => x.Units);
+            .Select(g => new { g.Key, Units = g.Sum(x => (long)x.Quantity), Cost = g.Sum(x => x.Cost) }).ToListAsync(ct);
+        var unitsByKey = units.ToDictionary(x => (x.Key.Currency, x.Key.OrganizationId, x.Key.StoreId, x.Key.Id, x.Key.Year, x.Key.Month, x.Key.Day, x.Key.Hour, x.Key.Quarter), x => (x.Units, x.Cost));
         // Returns come off the cash or card the sale itself was paid with, in proportion for split payments.
         var tenders = await (from x in refunds
                              join sale in context.Set<CheckoutDraft>().AsNoTracking() on x.SaleId equals sale.Id
@@ -294,17 +297,20 @@ public sealed partial class AlphaRepository
                                  Year = useSlot ? x.CreatedOn.Year : 0, Month = useSlot ? x.CreatedOn.Month : 0, Day = useSlot ? x.CreatedOn.Day : 0,
                                  Hour = useSlot ? x.CreatedOn.Hour : 0, Quarter = useSlot ? x.CreatedOn.Minute / 15 : 0,
                                  Cash = sale.TotalCents == 0 ? 0m : (decimal)x.AmountCents * sale.PlannedCashCents / sale.TotalCents,
-                                 Card = sale.TotalCents == 0 ? 0m : (decimal)x.AmountCents * sale.PlannedCardCents / sale.TotalCents
+                                 Card = sale.TotalCents == 0 ? 0m : (decimal)x.AmountCents * sale.PlannedCardCents / sale.TotalCents,
+                                 Subtotal = sale.TotalCents == 0 ? 0m : (decimal)x.AmountCents * sale.SubtotalCents / sale.TotalCents
                              })
             .GroupBy(x => new { x.Currency, x.OrganizationId, x.StoreId, x.Id, x.Year, x.Month, x.Day, x.Hour, x.Quarter })
-            .Select(g => new { g.Key, Cash = g.Sum(x => x.Cash), Card = g.Sum(x => x.Card) }).ToListAsync(ct);
+            .Select(g => new { g.Key, Cash = g.Sum(x => x.Cash), Card = g.Sum(x => x.Card), Subtotal = g.Sum(x => x.Subtotal) }).ToListAsync(ct);
         var tendersByKey = tenders.ToDictionary(x => (x.Key.Currency, x.Key.OrganizationId, x.Key.StoreId, x.Key.Id, x.Key.Year, x.Key.Month, x.Key.Day, x.Key.Hour, x.Key.Quarter),
-            x => (Cash: (long)Math.Round(x.Cash), Card: (long)Math.Round(x.Card)));
+            x => (Cash: (long)Math.Round(x.Cash), Card: (long)Math.Round(x.Card), Subtotal: (long)Math.Round(x.Subtotal)));
         return rows.Select(x => new RefundBucket(x.Currency, useSlot ? SlotKey(x.Year, x.Month, x.Day, x.Hour, x.Quarter) : useId ? x.Id.ToString() : "total", x.Amount, x.Refunds, x.Voids,
             scope.IncludeIdentifiers ? x.OrganizationId : null, scope.IncludeIdentifiers ? x.StoreId : null,
-            unitsByKey.GetValueOrDefault((x.Currency, x.OrganizationId, x.StoreId, x.Id, x.Year, x.Month, x.Day, x.Hour, x.Quarter)),
+            unitsByKey.GetValueOrDefault((x.Currency, x.OrganizationId, x.StoreId, x.Id, x.Year, x.Month, x.Day, x.Hour, x.Quarter)).Units,
             tendersByKey.GetValueOrDefault((x.Currency, x.OrganizationId, x.StoreId, x.Id, x.Year, x.Month, x.Day, x.Hour, x.Quarter)).Cash,
-            tendersByKey.GetValueOrDefault((x.Currency, x.OrganizationId, x.StoreId, x.Id, x.Year, x.Month, x.Day, x.Hour, x.Quarter)).Card)).ToList();
+            tendersByKey.GetValueOrDefault((x.Currency, x.OrganizationId, x.StoreId, x.Id, x.Year, x.Month, x.Day, x.Hour, x.Quarter)).Card,
+            CostCents: unitsByKey.GetValueOrDefault((x.Currency, x.OrganizationId, x.StoreId, x.Id, x.Year, x.Month, x.Day, x.Hour, x.Quarter)).Cost,
+            SubtotalCents: tendersByKey.GetValueOrDefault((x.Currency, x.OrganizationId, x.StoreId, x.Id, x.Year, x.Month, x.Day, x.Hour, x.Quarter)).Subtotal)).ToList();
     }
 
     // Store, register or cashier keys per UTC quarter-hour slot and store; the service converts each slot with that store's zone.

@@ -48,9 +48,14 @@ namespace UnifiedPOS.Infrastructure.Repositories
 
         public void AddStoreProfile(LoyaltyStoreProfile profile) => context.Set<LoyaltyStoreProfile>().Add(profile);
 
+        // Members are those who signed up in the loyalty app. Customers added at the register keep and use their
+        // points, but are not counted as members until they sign up.
+        private IQueryable<LoyaltyMember> SignedUp(Guid organizationId) =>
+            context.Set<LoyaltyMember>().Where(m => m.OrganizationId == organizationId && !m.Email.EndsWith(LoyaltyMember.NoEmailDomain));
+
         public Task<List<AdminCustomerRow>> SearchMembersAsync(Guid organizationId, MemberSearch search, int skip, int take, CancellationToken ct = default)
         {
-            var members = context.Set<LoyaltyMember>().AsNoTracking().Where(m => m.OrganizationId == organizationId);
+            var members = SignedUp(organizationId).AsNoTracking();
             if (search.Text is { } text)
             {
                 var code = search.MemberCode;
@@ -141,16 +146,18 @@ namespace UnifiedPOS.Infrastructure.Repositories
         public async Task<ReportFigures> GetReportFiguresAsync(Guid organizationId, DateTimeOffset start, DateTimeOffset end, Guid? storeId, CancellationToken ct = default)
         {
             var members = context.Set<LoyaltyMember>().Where(m => m.OrganizationId == organizationId);
-            var memberCount = await members.CountAsync(m => m.CreatedAt < end, ct);
-            var newMembers = await members.CountAsync(m => m.CreatedAt >= start && m.CreatedAt < end, ct);
+            var signedUp = SignedUp(organizationId);
+            var memberCount = await signedUp.CountAsync(m => m.CreatedAt < end, ct);
+            var newMembers = await signedUp.CountAsync(m => m.CreatedAt >= start && m.CreatedAt < end, ct);
 
             var sales = context.Set<LoyaltyTransaction>().Where(t =>
                 t.OrganizationId == organizationId && t.Status == TransactionStatus.Completed
                 && t.OccurredAt >= start && t.OccurredAt < end && (storeId == null || t.StoreId == storeId));
             var saleCount = await sales.CountAsync(ct);
-            var memberSales = await sales.CountAsync(t => t.CustomerId != null, ct);
+            var ofMembers = sales.Where(t => signedUp.Any(m => m.CustomerId == t.CustomerId));
+            var memberSales = await ofMembers.CountAsync(ct);
             var netPaid = await sales.SumAsync(t => (long?)t.NetPaidCents, ct) ?? 0;
-            var activeMembers = await sales.Where(t => t.CustomerId != null).Select(t => t.CustomerId).Distinct().CountAsync(ct);
+            var activeMembers = await ofMembers.Select(t => t.CustomerId).Distinct().CountAsync(ct);
 
             var allEntries = from e in context.Set<LedgerEntry>()
                              join m in members on e.CustomerId equals m.CustomerId
